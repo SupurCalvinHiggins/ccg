@@ -47,8 +47,8 @@ trap 'fusermount3 -u /data' EXIT
 export XDG_RUNTIME_DIR=/tmp/xdg
 mkdir -m 700 -p "$XDG_RUNTIME_DIR"
 
-# start.sh / start.ps1 watch this container's log for the "Code Co-occurrence Graphs is ready"
-# line -- keep the text in sync with them.
+# start.py watches this container's log for the "Code Co-occurrence Graphs is ready"
+# line -- keep the text in sync with READY_TEXT there.
 (
     i=0
     while [ $i -lt 60 ]; do
