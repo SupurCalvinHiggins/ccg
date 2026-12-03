@@ -9,11 +9,11 @@ from .data import Record
 
 @dataclass
 class Incidence:
-    codes: list[str]          # column labels
-    participants: list[str]   # row labels of P
-    Q: np.ndarray             # quotes x codes, 0/1
-    P: np.ndarray             # participants x codes, 0/1
-    qp: np.ndarray            # quote index -> participant index
+    codes: list[str]
+    participants: list[str]
+    Q: np.ndarray
+    P: np.ndarray
+    qp: np.ndarray
 
 
 def build(records: list[Record]) -> Incidence:

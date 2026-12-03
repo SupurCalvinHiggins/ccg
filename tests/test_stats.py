@@ -19,7 +19,6 @@ def test_cooccurrence():
 def test_by_qvalues_hand_computed():
     p = np.array([0.01, 0.04, 0.03, 0.5])
     c = 1 + 1 / 2 + 1 / 3 + 1 / 4
-    # Sorted p: .01 .03 .04 .5 -> raw p*m*c/rank, then step-up cumulative min.
     raw = np.array([0.01 * 4 / 1, 0.03 * 4 / 2, 0.04 * 4 / 3, 0.5 * 4 / 4]) * c
     stepped = np.minimum(np.minimum.accumulate(raw[::-1])[::-1], 1)
     np.testing.assert_allclose(fdr_qvalues(p, "by"), stepped[[0, 2, 1, 3]])
@@ -56,7 +55,6 @@ def test_planted_quote_pair(planted):
 def test_planted_participant_pair(planted):
     a, b = PLANTED["participant_pair"]
     assert planted["participant"][(a, b)] < 0.01
-    # Never on the same quote, so no quote-level evidence at all.
     assert planted["quote"][(a, b)] == 1
 
 
@@ -70,14 +68,12 @@ def test_calibration_without_structure():
     inc = build(make_fake_data(1, structured=False))
     for M, blocks in [(inc.Q, inc.qp), (inc.P, None)]:
         *_, p = permutation_pvalues(M, N_PERM, seed=1, blocks=blocks)
-        # Discrete one-sided p-values are conservative: false-positive rate at
-        # most a little over nominal.
         for alpha in (0.05, 0.2):
             assert np.mean(p < alpha) < alpha * 1.5
 
 
 def test_parallel_chains_deterministic(monkeypatch):
-    monkeypatch.setattr(stats, "CHUNK", 50)  # 2 chunks of 50, 1 of 20
+    monkeypatch.setattr(stats, "CHUNK", 50)
     inc = build(make_fake_data(0))
     serial = permutation_pvalues(inc.P, 120, seed=3, workers=1)[3]
     parallel = permutation_pvalues(inc.P, 120, seed=3, workers=2)[3]
@@ -86,8 +82,6 @@ def test_parallel_chains_deterministic(monkeypatch):
 
 def test_npmi():
     n = 100
-    # count, n_a, n_b: independent, always together, never together, and
-    # 10 of 20 x 20 -> ln(10*100/400) / -ln(10/100).
     got = stats.npmi([4, 100, 0, 10], [20, 100, 30, 20], [20, 100, 30, 20], n)
     np.testing.assert_allclose(got, [0, 1, -1, np.log(2.5) / np.log(10)], atol=1e-12)
 

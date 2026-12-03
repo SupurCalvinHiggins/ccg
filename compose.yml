@@ -1,10 +1,3 @@
-# Run via start.py (`python3 start.py`, or `py start.py` on Windows), not
-# `docker compose up`: the browser container reads the gocryptfs passphrase from its own tty,
-# so it must be started interactively with `docker start -ai`.
-#
-# The sandboxed browser renders into an in-container Xpra display, reachable
-# from the host only via xpra-relay on 127.0.0.1:10001 -- browser and api
-# themselves never touch the `default` network.
 services:
   api:
     build: .
@@ -32,7 +25,6 @@ services:
     environment:
       API_URL: http://api:8080
       DEBUG: ${DEBUG:-0}
-      XPRA_CLIENT: ${XPRA_CLIENT:-0}
     volumes:
       - ./encrypted-volume:/volume
     tmpfs:
@@ -51,10 +43,6 @@ services:
     depends_on:
       - api
       - xpra-relay
-    # Always logged (unlike api/relay): start.py watches for the
-    # "Code Co-occurrence Graphs is ready" line. Holds only the banner/ready text -- gocryptfs reads
-    # the passphrase with echo off, and xpra/chromium output is suppressed
-    # unless DEBUG=1. Deleted with the container on `docker compose down`.
     logging:
       driver: json-file
 
@@ -62,7 +50,7 @@ services:
     image: alpine/socat
     command: TCP-LISTEN:10000,fork,reuseaddr TCP:browser:10000
     ports:
-      - "127.0.0.1:10001:10000"
+      - "127.0.0.1:${XPRA_PORT:-10001}:10000"
     networks:
       - display
       - default

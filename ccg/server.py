@@ -62,7 +62,7 @@ class Job:
 
 
 class Handler(BaseHTTPRequestHandler):
-    job: Job  # set by serve()
+    job: Job
 
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -113,8 +113,6 @@ class Handler(BaseHTTPRequestHandler):
             super().log_message(fmt, *args)
 
     def log_request(self, code="-", size="-"):
-        # Query strings (e.g. the uploaded file's name, via /api/run?...&name=...)
-        # must never reach disk via docker logs -- log the path only.
         path = self.path.split("?", 1)[0]
         self.log_message('"%s %s %s" %s %s', self.command, path, self.request_version, str(code), str(size))
 

@@ -4,16 +4,11 @@ import numpy as np
 from numba import njit
 
 
-# A trade picks two rows of the same block, pools the codes that are in only
-# one of them, shuffles the pool and deals it back keeping row lengths. Rows
-# live in one flat array `codes` with offsets `ptr` (row lengths never change),
-# and rows of a block are contiguous so a block is just (start, size).
 
 
 @njit(cache=True)
 def _trade(codes, ptr, i, j, mark, buf):
     si, ei, sj, ej = ptr[i], ptr[i + 1], ptr[j], ptr[j + 1]
-    # Row i: shared codes to the front, codes only in i to buf.
     for k in range(sj, ej):
         mark[codes[k]] = 1
     w_i, n_i = si, 0
@@ -27,7 +22,6 @@ def _trade(codes, ptr, i, j, mark, buf):
             n_i += 1
     for k in range(sj, ej):
         mark[codes[k]] = 0
-    # Row j: same, against row i's original codes (shared + buf[:n_i]).
     for k in range(si, w_i):
         mark[codes[k]] = 1
     for k in range(n_i):
@@ -45,7 +39,6 @@ def _trade(codes, ptr, i, j, mark, buf):
         mark[codes[k]] = 0
     for k in range(n_i):
         mark[buf[k]] = 0
-    # Shuffle the pooled non-shared codes and deal them back.
     for k in range(n - 1, 0, -1):
         r = np.random.randint(0, k + 1)
         buf[k], buf[r] = buf[r], buf[k]
@@ -58,7 +51,6 @@ def _trade(codes, ptr, i, j, mark, buf):
 @njit(cache=True)
 def _sweep(codes, ptr, bstart, bsize, bcum, n_trades, mark, buf):
     for _ in range(n_trades):
-        # Block chosen in proportion to its number of row pairs.
         g = min(np.searchsorted(bcum, np.random.random(), side="right"), len(bcum) - 1)
         s = bsize[g]
         a = np.random.randint(0, s)
@@ -87,7 +79,7 @@ def _run_chain(codes, ptr, bstart, bsize, bcum, n_codes, n_samples, seed, ii, jj
     C = np.zeros((n_codes, n_codes), np.int32)
     n_rows = len(ptr) - 1
     exceed = np.zeros(len(ii), np.int64)
-    _sweep(codes, ptr, bstart, bsize, bcum, 5 * n_rows, mark, buf)  # burn-in
+    _sweep(codes, ptr, bstart, bsize, bcum, 5 * n_rows, mark, buf)
     for _ in range(n_samples):
         _sweep(codes, ptr, bstart, bsize, bcum, n_rows, mark, buf)
         _cooccurrence(codes, ptr, C)

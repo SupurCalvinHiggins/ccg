@@ -14,7 +14,7 @@ def test_curveball_preserves_margins_and_blocks():
         chain = Curveball(M, blocks)
         out = chain.shuffled(5 * len(M), seed=7)
         np.testing.assert_array_equal(out.sum(0), M.sum(0))
-        np.testing.assert_array_equal(out.sum(1), M.sum(1))  # also rules out duplicates
+        np.testing.assert_array_equal(out.sum(1), M.sum(1))
         assert not np.array_equal(out, M)
         np.testing.assert_array_equal(chain.shuffled(5 * len(M), seed=7), out)
     out = Curveball(inc.Q, inc.qp).shuffled(5 * len(inc.Q), seed=8)

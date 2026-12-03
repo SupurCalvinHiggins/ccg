@@ -1,11 +1,9 @@
-// Interactive code co-occurrence graph. Data is either embedded by
-// ccg/build.py or computed from an upload by ccg/server.py.
 (function () {
   "use strict";
 
   const $ = (id) => document.getElementById(id);
   const EMBEDDED = JSON.parse($("data").textContent);
-  const RUN_ORDER = ["quote", "participant"]; // order compute() runs the units in
+  const RUN_ORDER = ["quote", "participant"];
 
   $("panel-toggle").addEventListener("click", () => {
     const closed = document.body.classList.toggle("panel-closed");
@@ -16,7 +14,6 @@
   if (EMBEDDED) start(EMBEDDED);
   else uploader();
 
-  // ---------- upload (server mode) ----------
 
   function uploader() {
     const runner = $("runner");
@@ -29,13 +26,11 @@
     const runbox = $("runbox");
     let started = false;
 
-    // Before any data the form sits in the empty state; afterwards in the "New run" popover.
     runner.hidden = false;
     $("empty-card").appendChild(runner);
     $("empty").hidden = false;
     $("panel").hidden = true;
 
-    // While a run is uploading or computing, its progress replaces the form.
     function showProgress(text, frac = 0) {
       form.hidden = true;
       $("csv-help").hidden = true;
@@ -75,7 +70,6 @@
         showProgress(st.mode ? `${st.mode} ${st.done.toLocaleString()} / ${st.total.toLocaleString()}` : "Starting…", frac);
         setTimeout(poll, 500);
       } else if (st.state === "done") {
-        // The graph keeps per-run state, so a second result loads into a fresh page.
         if (started) return location.reload();
         started = true;
         showForm();
@@ -91,7 +85,7 @@
       if (!file) return showForm("Choose a CSV file first.");
       const qs = new URLSearchParams({ n_perm: $("nperm").value, seed: $("seed").value, name: file.name });
       run.disabled = true;
-      if (started) setRunbox(true); // a later run shows its progress in the popover
+      if (started) setRunbox(true);
       showProgress("Uploading…");
       try {
         const res = await fetch("api/run?" + qs, { method: "POST", body: file, headers: { "Content-Type": "text/csv" } });
@@ -107,7 +101,6 @@
       submit($("file").files[0]);
     });
 
-    // Drop a CSV anywhere on the page to run it.
     let depth = 0;
     const isFileDrag = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
     document.addEventListener("dragenter", (e) => {
@@ -130,17 +123,16 @@
     poll();
   }
 
-  // ---------- graph ----------
 
   function start(DATA) {
     const N_SLOTS = 16;
     const STORE = "ccg.settings";
     const DEFAULTS = {
-      filterBy: "quote.q", // unit.kind that decides which edges are shown
-      threshold: 0.05, // q <= threshold, or count / NPMI >= threshold
-      correction: "bh", // "bh" | "by"
-      widthBy: "quote.count", // unit.kind behind edge width
-      shadeBy: "quote", // unit whose q-value shades edges (count/NPMI filters only), or "none"
+      filterBy: "quote.q",
+      threshold: 0.05,
+      correction: "bh",
+      widthBy: "quote.count",
+      shadeBy: "quote",
       resolution: 1,
       isolated: false,
     };
@@ -153,7 +145,7 @@
       try {
         const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
         for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === typeof DEFAULTS[k]) s[k] = saved[k];
-      } catch (e) { /* storage unavailable: defaults */ }
+      } catch (e) {}
       for (const k of ["filterBy", "widthBy", "shadeBy"]) {
         if (!$(k).querySelector(`option[value="${s[k]}"]`)) s[k] = DEFAULTS[k];
       }
@@ -161,16 +153,14 @@
       return s;
     }
     function saveSettings() {
-      try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* not persisted */ }
+      try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {}
     }
 
     const parts = (v) => v.split(".");
     const filterKind = () => parts(state.filterBy)[1];
     const isQ = () => filterKind() === "q";
-    // A q filter already says how significant each edge is, so shading applies only to count/NPMI filters.
     const shaded = () => !isQ() && state.shadeBy !== "none";
     const qOf = (s) => s["q_" + state.correction];
-    // Smallest q a pair can reach at this unit's permutation count; q filters are bounded by it.
     const qFloor = (unit) => DATA.units[unit].min_attainable_q[state.correction];
     const widthValue = (l) => {
       const [unit, kind] = parts(state.widthBy);
@@ -180,8 +170,6 @@
     const nodes = DATA.codes.map((c, k) => ({ ...c, idx: k }));
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
-    // Link objects persist across updates (keyed by pair id). Each holds
-    // {count, p, q_bh, q_by, npmi} per unit.
     const allLinks = DATA.pairs.map((d) => ({
       id: DATA.codes[d.a].id + "|" + DATA.codes[d.b].id,
       a: DATA.codes[d.a].id,
@@ -196,7 +184,7 @@
       for (const l of links) {
         if (!g.hasNode(l.a)) g.addNode(l.a);
         if (!g.hasNode(l.b)) g.addNode(l.b);
-        g.addEdge(l.a, l.b, { weight: Math.max(widthValue(l), 0) + 1e-6 }); // Louvain needs positive weights
+        g.addEdge(l.a, l.b, { weight: Math.max(widthValue(l), 0) + 1e-6 });
       }
       if (g.size > 0) {
         const res = graphologyLibrary.communitiesLouvain(g, {
@@ -210,8 +198,6 @@
       return comm;
     }
 
-    // Map communities to the 16 categorical slots, keeping each community's color
-    // when it mostly overlaps a previous one. Singletons and overflow go grey (-1).
     let prevSlot = new Map();
     function assignSlots(comm) {
       const groups = d3.groups([...comm.keys()], (id) => comm.get(id))
@@ -244,7 +230,6 @@
       return { slot, groups: groups.map((g, gi) => ({ ...g, slot: groupSlot.get(gi) })) };
     }
 
-    // ---------- colors ----------
 
     let palette = [];
     let otherColor = "#999";
@@ -261,7 +246,6 @@
     }
     const slotColor = (s) => (s >= 0 ? palette[s] : otherColor);
 
-    // Edge shade: pale at q = 1, dark at the smallest attainable q, on a log scale.
     function shadeOf(l) {
       if (!shaded()) return ink.edge;
       const lo = Math.log10(qFloor(state.shadeBy));
@@ -269,12 +253,8 @@
       return d3.interpolateLab(ink.weak, ink.strong)(Math.max(0, Math.min(1, t)));
     }
 
-    // ---------- network ----------
-    // Drawn with vis-network, configured like the pyvis example the page is modelled
-    // on (forceAtlas2Based physics, node size 8 + 2·links, edge width from the
-    // min–max-normalised edge value).
 
-    const MAX_SIZE = 40; // 8 + 2·links, capped so hubs in dense filters stay on screen
+    const MAX_SIZE = 40;
     const FONT_SIZE = 14;
     const nodeSize = (d) => Math.min(MAX_SIZE, 8 + 2 * d.degree);
     const fontFamily = getComputedStyle(document.body).fontFamily;
@@ -320,7 +300,6 @@
       interaction: { hover: true },
     });
 
-    // ---------- layout ----------
 
     let fitAfterLayout = true;
     network.on("stabilized", () => {
@@ -338,7 +317,6 @@
       network.startSimulation();
     }
 
-    // ---------- update ----------
 
     let current = { links: [], visNodes: [], groups: [], slot: new Map() };
 
@@ -358,7 +336,6 @@
       }
       const visNodes = nodes.filter((n) => n.degree > 0 || state.isolated);
 
-      // Width scales between the weakest and strongest visible edge.
       const [vmin, vmax] = d3.extent(links, widthValue);
       for (const l of links) l.wn = vmax > vmin ? (widthValue(l) - vmin) / (vmax - vmin) : 0.5;
 
@@ -374,7 +351,6 @@
       nodeData.update(visNodes.map((n) => {
         const item = nodeStyle(n, false);
         if (!pos[n.id]) {
-          // Start a newly shown node next to its already-placed neighbours.
           const nb = links
             .filter((l) => l.a === n.id || l.b === n.id)
             .map((l) => pos[l.a === n.id ? l.b : l.a])
@@ -391,7 +367,6 @@
       renderStats(links, visNodes, groups);
     }
 
-    // ---------- hover ----------
 
     function fmt(x) {
       return x < 0.001 ? x.toExponential(1) : d3.format(".3~g")(x);
@@ -412,7 +387,6 @@
       moveTip(e.clientX - r.left, e.clientY - r.top);
     });
 
-    // Restyle only the items whose dimmed state changes, so hovering stays cheap on big graphs.
     let dimmed = { nodes: new Set(), edges: new Set() };
     function setDim(nodeIds, edgeIds) {
       const flip = (now, next, items, style) => {
@@ -475,7 +449,6 @@
     network.on("blurNode", clearHover);
     network.on("blurEdge", clearHover);
 
-    // ---------- stats, shade key ----------
 
     function renderStats(links, visNodes, groups) {
       $("stats").textContent = `${links.length} edges · ${visNodes.length} codes · ${groups.length} communities`;
@@ -490,13 +463,11 @@
       $("shade-hi").textContent = fmt(qFloor(state.shadeBy));
     }
 
-    // ---------- controls ----------
 
     const thr = $("thr");
     const thrN = $("thr-n");
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-    // Bounds of the threshold for the current filter: [lo, hi] in value units.
     function thresholdBounds() {
       const [unit, kind] = parts(state.filterBy);
       if (kind === "q") return [qFloor(unit), 1];
@@ -504,7 +475,6 @@
       return [-1, 1];
     }
 
-    // A q filter is offered only where the permutation count lets some pair get below q = 1.
     function configureFilters() {
       for (const o of $("filterBy").options) {
         const [unit, kind] = parts(o.value);
@@ -521,7 +491,6 @@
       renderShadeKey();
     }
 
-    // Fit the threshold slider and number box to the current filter and clamp the value.
     function configureThreshold() {
       const [unit, kind] = parts(state.filterBy);
       const [lo, hi] = thresholdBounds();
@@ -615,7 +584,6 @@
 
     $("reshuffle").addEventListener("click", reshuffle);
 
-    // ---------- start ----------
 
     const m = DATA.meta;
     $("summary").textContent = [

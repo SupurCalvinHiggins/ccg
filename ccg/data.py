@@ -7,14 +7,13 @@ import numpy as np
 
 Record = tuple[str, list[str]]
 
-# Ground truth planted by make_fake_data, used by tests.
 PLANTED = {
-    "quote_pair": ("code_00", "code_01"),        # co-tagged on the same quotes
-    "participant_pair": ("code_02", "code_03"),  # same people, never the same quote
+    "quote_pair": ("code_00", "code_01"),
+    "participant_pair": ("code_02", "code_03"),
 }
 
 N_CODES = 100
-THEMES = [list(range(10 + 8 * t, 18 + 8 * t)) for t in range(5)]  # codes 10..49
+THEMES = [list(range(10 + 8 * t, 18 + 8 * t)) for t in range(5)]
 
 
 def load_data(path) -> list[Record]:
@@ -50,7 +49,7 @@ def make_fake_data(seed: int = 0, structured: bool = True) -> list[Record]:
     all_w = zipf / zipf.sum()
 
     n_people = 40
-    group = set(rng.choice(n_people, size=10, replace=False))  # participant-level signal
+    group = set(rng.choice(n_people, size=10, replace=False))
     records = []
     for p in range(n_people):
         pid = f"P{p:02d}"

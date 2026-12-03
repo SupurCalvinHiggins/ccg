@@ -23,10 +23,10 @@ def npmi(count, n_a, n_b, n: int) -> np.ndarray:
     mid = (count > 0) & (count < n)
     c = count[mid]
     out[mid] = np.log(c * n / (n_a[mid] * n_b[mid])) / -np.log(c / n)
-    return np.clip(out, -1, 1)  # rounding can step just outside
+    return np.clip(out, -1, 1)
 
 
-CHUNK = 10_000  # samples per independent chain
+CHUNK = 10_000
 
 
 def _run_chunk(M, blocks, n, seed_seq, i, j, count):

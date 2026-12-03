@@ -58,9 +58,6 @@ def compute(records, n_perm: int, seed: int, progress=print_progress) -> dict:
             "n_perm": n_perm,
             "min_attainable_q": q_floor,
         }
-    # Both units test the same pairs (i, j) in the same order. Every pair is
-    # kept, including count 0 (p = q = 1, npmi = -1); the page only draws
-    # pairs that co-occur in the unit it filters on.
     pairs = [{"a": int(a), "b": int(b)} for a, b in zip(i, j)]
     for mode, cols in stats.items():
         for pair, (c, pv, bh, by, nv) in zip(pairs, zip(*cols)):
@@ -81,12 +78,6 @@ def render_html(data: dict | None) -> str:
     payload = json.dumps(data).replace("</", "<\\/")
     html = template.replace("/*__DATA__*/", payload).replace("/*__APP__*/", app)
     for placeholder, filename in VENDOR_FILES.items():
-        # Unlike the JSON payload above (arbitrary string data, safe to
-        # blanket-escape), this is executable JS: a blind "</" -> "<\/"
-        # replace can corrupt a regex literal like /</.test(e) into the
-        # unterminated /<\/.test(e), a hard SyntaxError. None of the
-        # vendored files contain an actual "</script" risk, so skip
-        # escaping them at all.
         vendored = (WEB / "vendor" / filename).read_text()
         html = html.replace(placeholder, vendored)
     return html

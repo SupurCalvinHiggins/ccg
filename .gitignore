@@ -1,4 +1,3 @@
-# Python-generated files
 __pycache__/
 *.py[oc]
 build/
@@ -6,11 +5,15 @@ dist/
 wheels/
 *.egg-info
 
-# Virtual environments
 .venv
 
-# Datasets
 *.csv
+*.tsv
+*.xlsx
+*.xls
+*.docx
+*.txt
 
-# Encrypted data volume for the sandboxed browser
+*.swp
+
 encrypted-volume/
