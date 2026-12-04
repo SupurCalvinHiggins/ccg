@@ -10,7 +10,6 @@ Standard library only: this runs on the host, outside any virtualenv.
 import argparse
 import os
 import shutil
-import signal
 import socket
 import subprocess
 import sys
@@ -116,14 +115,27 @@ def quiet(*args):
     return run(["docker", "compose", *args])
 
 
+def detached():
+    """Popen arguments for a process that outlives this terminal and ignores its Ctrl-C."""
+    if IS_WINDOWS:
+        return {"creationflags": subprocess.CREATE_NO_WINDOW}
+    return {"start_new_session": True}
+
+
 def launch_detached(argv):
     """Start a background process with no console window of its own."""
-    kwargs = {**({} if DEBUG else HIDDEN), "stdin": subprocess.DEVNULL}
-    if IS_WINDOWS:
-        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-    else:
-        kwargs["start_new_session"] = True
-    subprocess.Popen(argv, **kwargs)
+    subprocess.Popen(argv, stdin=subprocess.DEVNULL, **({} if DEBUG else HIDDEN), **detached())
+
+
+def start_guard():
+    """Run `docker compose down` once this process ends, however it ends."""
+    return subprocess.Popen(
+        [sys.executable, "-I", "-c", "import subprocess, sys; sys.stdin.read(); subprocess.run(['docker', 'compose', 'down'])"],
+        stdin=subprocess.PIPE,
+        cwd=ROOT,
+        **HIDDEN,
+        **detached(),
+    )
 
 
 WINDOWS_DOCKER_DIR = os.path.join(
@@ -279,10 +291,6 @@ class ReadyWatcher(threading.Thread):
         self.stopping.set()
 
 
-def _sigterm(*_):
-    raise KeyboardInterrupt
-
-
 def ui():
     if browser_container():
         print(
@@ -295,9 +303,7 @@ def ui():
     port = free_port()
     os.environ["XPRA_PORT"] = str(port)
 
-    if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, _sigterm)
-
+    guard = start_guard()
     watcher = None
     try:
         print("Building (this can take several minutes)...", flush=True)
@@ -344,7 +350,11 @@ def ui():
     finally:
         if watcher:
             watcher.stop()
-        quiet("down")
+        guard.stdin.close()
+        try:
+            guard.wait()
+        except KeyboardInterrupt:
+            pass
 
 
 def copy_in(container, path, name):
