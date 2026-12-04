@@ -32,9 +32,9 @@ To install `ccg`, do the following:
         - [`Docker Desktop`](https://docs.docker.com/desktop/setup/install/windows-install/) to isolate and secure `ccg`
     - **MacOS-only**: 
         - [`Docker Desktop`](https://docs.docker.com/desktop/setup/install/mac-install/) to isolate and secure `ccg`
-    - **Linux-only**: 
+    - **Ubuntu-only**: 
         - [`Docker Engine`](https://docs.docker.com/engine/install/) to isolate and secure `ccg`
-        - [`docker-compose`](https://docs.docker.com/compose/install/linux/#install-using-the-repository) to use `Docker Engine`
+        - [`docker-compose`](https://docs.docker.com/compose/install/Ubuntu/#install-using-the-repository) to use `Docker Engine`
 1. Install optional dependencies:
     > [!NOTE]
     > `ccg` will still work without installing these dependencies
@@ -44,14 +44,14 @@ To install `ccg`, do the following:
     > `ccg` will still work without installing these dependencies
     - **MacOS-only**:
         - [`coreutils`](https://formulae.brew.sh/formula/coreutils) for more secure file deletion
-    - **Linux-only**:
+    - **Ubuntu-only**:
         - [`coreutils`](https://wiki.debian.org/coreutils) for more secure file deletion
 1. Reboot your computer.
 1. Download `ccg`:
     - Open a terminal:
         - **Windows-only**: Open `powershell`
         - **MacOS-only**: Open `terminal`
-        - **Linux-only**: Open `terminal`
+        - **Ubuntu-only**: Open `terminal`
     - Navigate to the `Documents` folder:
         ```bash
         cd ~/Documents/
@@ -64,7 +64,7 @@ To install `ccg`, do the following:
     - Open a terminal:
         - **Windows-only**: Open `powershell`
         - **MacOS-only**: Open `terminal`
-        - **Linux-only**: Open `terminal`
+        - **Ubuntu-only**: Open `terminal`
     - Navigate to the `ccg` folder:
         ```bash
         cd ~/Documents/ccg/
@@ -86,53 +86,78 @@ To start `ccg`, do the following:
     > participant,codes
     > <name>,<code1>|<code2>|...|<codeN>
     > ```
-    - **AtlasTI-only**:
-        1. TODO
-        2. TODO
+
+    > [!CAUTION]
+    > Do not include sensitive data in codebook filenames. 
+    - **Collaborators-only**:
+        > [!NOTE]
+        > A formatted version of the FMHWB codebook is available in Google Drive.
+        - Open IRB-protected Google Drive
+        - Open `6 Analysis - Only De-Identified` 
+        - Open `2025 Faculty Interviews`
+        - Download `full_codebook.csv`
+    - Move your codebook(s) into `~/Documents/ccg/`
 
 1. Start `docker`:
     > [!NOTE]
-    > TODO: might not need to start docker
+    > Depending on your platform and installation, `docker` might already be started.
     - **Windows-only**:
-        - TODO
+        - Open `Docker Desktop`
     - **MacOS-only**:
-        - TODO
-    - **Linux-only**
-        - TODO: `sudo systemctl start docker`
+        - Open `Docker Desktop`
+    - **Ubuntu-only**
+        - Open `terminal`
+        - Start `docker`: 
+        ```bash
+        sudo systemctl start docker
+        ```
 
 1. Import your codebook(s) into `ccg`:
     > [!NOTE] 
     > Each codebook only needs to be imported once. Imported codebooks are encrypted and saved locally between sessions. They are never stored or shared remotely. After importing, unencrypted codebook files are deleted.
-    
-    > [!NOTE]
-    > TODO: slow first run 
+
+    - Open a terminal:
+        - **Windows-only**: Open `powershell`
+        - **MacOS-only**: Open `terminal`
+        - **Ubuntu-only**: Open `terminal`
+    - Navigate to the `ccg` folder:
+        ```bash
+        cd ~/Documents/ccg/
+        ``` 
+    - Import the codebooks:
+    > [!HINT]
+    > Replace `<file> [files ...]` with a space-separated list of codebook file paths. 
 
     > [!CAUTION]
-    > TODO: filename leaks in shell history
-    - **Windows-only**:
-        1. TODO
-    - **MacOS-only**:
-        1. TODO
-    - **Linux-only**:
-        1. TODO
+    > `ccg` will ask you to create a password. Choose a strong password that you will not forget. Your data cannot be accessed without the password. Your password cannot be recovered. 
+
+    > [!HINT]
+    > When you type your password, `ccg` will not display any text. This is normal.
+
+    > [!NOTE]
+    > `ccg` may take several minutes to complete first-time setup. Pass the `--debug` flag to monitor progress. 
+    ```bash
+    uv run ccg.py import <file> [files ...]
+    ```
 
 1. Start `ccg`:
-    > [!NOTE]
-    > TODO: missing xpra, slow first run.
-    - **Windows-only**:
-        1. TODO
-    - **MacOS-only**:
-        1. TODO
-    - **Linux-only**:
-        1. TODO: needs sudo?
+    - Open a terminal:
+        - **Windows-only**: Open `powershell`
+        - **MacOS-only**: Open `terminal`
+        - **Ubuntu-only**: Open `terminal`
+    - Navigate to the `ccg` folder:
+        ```bash
+        cd ~/Documents/ccg/
+        ``` 
+    - Start `ccg`:
+        ```bash
+        uv run ccg.py ui
+        ```
 
 1. Login to `ccg`:
     > [!NOTE]
-    > password does not appear while typing
-
-    > [!CAUTION]
-    > TODO: strong password, dont forget password
-    - TODO: create password (first run), enter password
+    > If `xpra` is installed `ccg` will open as a native window. Otherwise, `ccg` will open in the browser.
+    - Enter your password into the terminal window
 
 ### Stopping `ccg`
 
