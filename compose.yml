@@ -44,7 +44,7 @@ services:
       - api
       - xpra-relay
     logging:
-      driver: json-file
+      driver: none
 
   xpra-relay:
     image: alpine/socat
