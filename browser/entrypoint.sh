@@ -1,14 +1,6 @@
 #!/bin/sh
 set -eu
 
-quiet() {
-    if [ "${DEBUG:-0}" = "1" ]; then
-        "$@"
-    else
-        "$@" >/dev/null 2>&1
-    fi
-}
-
 mkdir -p /data
 [ -f /volume/gocryptfs.conf ] || gocryptfs -init -q -scryptn 18 /volume
 gocryptfs -nosyslog /volume /data
@@ -17,7 +9,10 @@ trap 'fusermount3 -u /data' EXIT
 export XDG_RUNTIME_DIR=/tmp/xdg
 mkdir -m 700 -p "$XDG_RUNTIME_DIR"
 
-quiet xpra start :100 \
+out=/dev/null
+[ "${DEBUG:-0}" = "1" ] && out=/dev/stdout
+trap 'kill "$pid" 2>/dev/null' TERM INT
+xpra start :100 \
     --start-child="chromium --no-sandbox --disable-dev-shm-usage --disable-gpu --disable-frame-rate-limit --user-data-dir=/tmp/chromium-profile --app=${API_URL:-http://api:8080}" \
     --bind-tcp=0.0.0.0:10000 \
     --html=on \
@@ -40,4 +35,6 @@ quiet xpra start :100 \
     --refresh-rate=144 \
     --video-encoders=none \
     --encodings=jpeg,rgb \
-    || true
+    >"$out" 2>&1 &
+pid=$!
+{ wait "$pid" || wait "$pid" || true; } 2>/dev/null

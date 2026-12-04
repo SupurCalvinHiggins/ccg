@@ -3,7 +3,9 @@
 
     python3 ccg.py ui                          (Linux/macOS; py ccg.py on Windows)
     python3 ccg.py import <file> [file...]     copy files into the app's encrypted /data
-    options: --debug, --no-update
+    python3 ccg.py export <name> [name...]     copy files from /data into this folder
+    python3 ccg.py list                        show the files in /data
+    options: --debug, --no-update, --no-delete (import/export: keep the source copy)
 
 Standard library only: this runs on the host, outside any virtualenv.
 """
@@ -58,7 +60,7 @@ def enable_ansi_on_windows():
         pass
 
 
-def banner(first_run):
+def banner(first_run, steps=None):
     lines = [f"\n{B}  {TITLE}Code Co-occurrence Graphs{RESET}\n", f"{B}\n"]
     step = 1
     if first_run:
@@ -68,9 +70,14 @@ def banner(first_run):
         step += 1
     lines.append(f"{B}  {step}. Enter your password below to unlock your data.\n")
     step += 1
-    lines.append(f"{B}  {step}. Once ready, the application will open automatically.\n")
-    step += 1
-    lines.append(f"{B}  {step}. To stop, close the application.\n")
+    if steps:
+        for text in steps:
+            lines.append(f"{B}  {step}. {text}\n")
+            step += 1
+    else:
+        lines.append(f"{B}  {step}. Once ready, the application will open automatically.\n")
+        step += 1
+        lines.append(f"{B}  {step}. To stop, close the application.\n")
     lines.append(f"{B}\n\n")
     return "".join(lines)
 
@@ -253,14 +260,13 @@ def free_port():
 
 
 class ReadyWatcher(threading.Thread):
-    """Polls the browser container until xpra is listening, then shows the
-    ready text and attaches/opens the app."""
+    """Polls the browser container until xpra is listening (so /data is
+    unlocked), then calls on_ready(container)."""
 
-    def __init__(self, xpra, port, container):
+    def __init__(self, container, on_ready):
         super().__init__(daemon=True)
-        self.xpra = xpra
-        self.port = port
         self.container = container
+        self.on_ready = on_ready
         self.stopping = threading.Event()
 
     def run(self):
@@ -268,27 +274,31 @@ class ReadyWatcher(threading.Thread):
         while not self.stopping.wait(1):
             if run(probe) == 0:
                 if not self.stopping.is_set():
-                    out(ready_block(bool(self.xpra), f"http://127.0.0.1:{self.port}/"))
-                    self.open_app()
+                    self.on_ready(self.container)
                 return
-
-    def open_app(self):
-        if self.xpra:
-            launch_detached(
-                [
-                    self.xpra,
-                    "attach",
-                    f"tcp://127.0.0.1:{self.port}/",
-                    "--speed=100",
-                    "--min-speed=100",
-                    "--opengl=no",
-                ]
-            )
-        else:
-            webbrowser.open(f"http://127.0.0.1:{self.port}/")
 
     def stop(self):
         self.stopping.set()
+
+
+def open_app(xpra, port):
+    if xpra:
+        launch_detached(
+            [
+                xpra,
+                "attach",
+                f"tcp://127.0.0.1:{port}/",
+                "--speed=100",
+                "--min-speed=100",
+                "--opengl=no",
+            ]
+        )
+    else:
+        webbrowser.open(f"http://127.0.0.1:{port}/")
+
+
+def first_run():
+    return not os.path.exists(os.path.join("encrypted-volume", "gocryptfs.conf"))
 
 
 def ui():
@@ -300,8 +310,19 @@ def ui():
         return 1
 
     xpra = find_xpra()
-    port = free_port()
-    os.environ["XPRA_PORT"] = str(port)
+
+    def on_ready(container):
+        port = os.environ["XPRA_PORT"]
+        out(ready_block(bool(xpra), f"http://127.0.0.1:{port}/"))
+        open_app(xpra, port)
+
+    return session(banner(first_run()), on_ready)
+
+
+def session(banner_text, on_ready):
+    """Build and start ccg, unlock /data at the password prompt, call
+    on_ready(container) once unlocked, and tear everything down at the end."""
+    os.environ["XPRA_PORT"] = str(free_port())
 
     guard = start_guard()
     watcher = None
@@ -325,15 +346,9 @@ def ui():
             )
             return 1
 
-        out(
-            banner(
-                first_run=not os.path.exists(
-                    os.path.join("encrypted-volume", "gocryptfs.conf")
-                )
-            )
-        )
+        out(banner_text)
 
-        watcher = ReadyWatcher(xpra, port, container)
+        watcher = ReadyWatcher(container, on_ready)
         watcher.start()
 
         code = subprocess.run(["docker", "start", "-ai", container]).returncode
@@ -362,8 +377,10 @@ def copy_in(container, path, name):
         result = subprocess.run(
             ["docker", "exec", "-i", container, "sh", "-c", 'set -C; cat > "/data/$1"', "sh", name],
             stdin=src,
+            capture_output=True,
+            text=True,
         )
-    return result.returncode == 0
+    return result.returncode == 0, result.stderr.strip()
 
 
 def delete_originals(files):
@@ -393,42 +410,154 @@ def delete_originals(files):
         print(f"{SEE_README}.", file=sys.stderr)
 
 
-def import_files(files):
-    container = browser_container()
-    if not container:
-        print(f"ccg isn't running. Start it first: {CMD} ui", file=sys.stderr)
-        return 1
-
-    print("Copying into the sandboxed browser's encrypted volume:")
+def copy_all(container, files, report):
+    """Copy files into /data; report(text, failed) for each line. True if all copied."""
+    report("Copying into the sandboxed browser's encrypted volume:", False)
     for arg, path in files:
         name = os.path.basename(path)
-        print(f"  {arg} -> browser:/data/{name}")
-        if not copy_in(container, path, name):
-            print(f"copy failed for {arg}", file=sys.stderr)
-            return 1
+        report(f"  {arg} -> browser:/data/{name}", False)
+        ok, error = copy_in(container, path, name)
+        if not ok:
+            if error:
+                report(error, True)
+            report(f"copy failed for {arg}", True)
+            return False
+    return True
 
+
+def print_line(text, failed):
+    print(text, file=sys.stderr if failed else sys.stdout)
+
+
+def in_ccg(steps, work):
+    """Run work(container, report) in the unlocked ccg, starting and then stopping
+    it if it isn't running. Returns (exit code, what work returned)."""
+    container = browser_container()
+    if container:
+        return 0, work(container, print_line)
+    lines, result = [], []
+
+    def on_ready(container):
+        try:
+            result.append(work(container, lambda *line: lines.append(line)))
+        finally:
+            run(["docker", "stop", container])
+
+    code = session(banner(first_run(), steps), on_ready)
+    for line in lines:
+        print_line(*line)
+    if not result:
+        return code or 1, None
+    return code, result[0]
+
+
+def import_files(files, delete):
+    steps = ["Once unlocked, your files will be copied in.", "ccg will then stop by itself."]
+    code, copied = in_ccg(steps, lambda container, report: copy_all(container, files, report))
+    if not copied:
+        return code or 1
     print()
-    try:
-        reply = input("Delete the original file(s) from this machine now? [y/N] ")
-    except EOFError:
-        reply = ""
-    if reply.strip().lower() not in ("y", "yes"):
+    if not delete:
         print("Leaving original files in place.")
         return 0
-
     delete_originals(files)
     return 0
+
+
+def no_data():
+    if first_run():
+        print(f"ccg has no data yet. Import files first: {CMD} import <file>", file=sys.stderr)
+        return True
+    return False
+
+
+def copy_out(container, name, dest):
+    try:
+        dst = open(dest, "xb")
+    except OSError as error:
+        return False, str(error)
+    with dst:
+        result = subprocess.run(
+            ["docker", "exec", container, "sh", "-c", 'test -f "/data/$1" && ! test -L "/data/$1" && cat -- "/data/$1"', "sh", name],
+            stdout=dst,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    if result.returncode != 0:
+        os.remove(dest)
+    return result.returncode == 0, result.stderr.strip()
+
+
+def export_all(container, files, delete, report):
+    report("Copying out of the sandboxed browser's encrypted volume:", False)
+    for name, dest in files:
+        report(f"  browser:/data/{name} -> {name}", False)
+        ok, error = copy_out(container, name, dest)
+        if not ok:
+            if error:
+                report(error, True)
+            report(f"not in ccg or unreadable: {name}", True)
+            return False
+    if delete:
+        for name, _ in files:
+            if run(["docker", "exec", container, "sh", "-c", 'rm -- "/data/$1"', "sh", name]) != 0:
+                report(f"could not remove from ccg: {name}", True)
+                return False
+            report(f"  removed from ccg: {name}", False)
+    return True
+
+
+def export_files(files, delete):
+    if no_data():
+        return 1
+    steps = ["Once unlocked, your files will be copied out.", "ccg will then stop by itself."]
+    code, copied = in_ccg(steps, lambda container, report: export_all(container, files, delete, report))
+    if not copied:
+        return code or 1
+    print()
+    if not delete:
+        print("Leaving them in ccg.")
+    print("The exported files are not encrypted.")
+    return 0
+
+
+def list_names(container, report):
+    result = subprocess.run(
+        ["docker", "exec", container, "find", "/data", "-maxdepth", "1", "-type", "f", "-exec", "basename", "{}", ";"],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        report("Could not list the files in ccg - rerun with --debug to see why.", True)
+        return False
+    names = sorted(result.stdout.splitlines())
+    for name in names or ["ccg has no files."]:
+        report(name, False)
+    return True
+
+
+def list_files():
+    if no_data():
+        return 1
+    steps = ["Once unlocked, the files in ccg will be listed.", "ccg will then stop by itself."]
+    code, listed = in_ccg(steps, list_names)
+    return 0 if listed else code or 1
 
 
 def main():
     global DEBUG
     parser = argparse.ArgumentParser(prog="ccg.py", description="Code Co-occurrence Graphs.")
-    parser.add_argument("command", choices=["ui", "import"])
-    parser.add_argument("files", nargs="*", help="files to copy into the app (import only)")
+    parser.add_argument("command", choices=["ui", "import", "export", "list"])
+    parser.add_argument("files", nargs="*", help="files to import, or names (from list) to export")
     parser.add_argument(
         "--debug",
         action="store_true",
         help="show the normally hidden docker/xpra output",
+    )
+    parser.add_argument(
+        "--no-delete",
+        action="store_true",
+        help="import/export: keep the source copy instead of deleting it once copied",
     )
     parser.add_argument(
         "--no-update",
@@ -436,16 +565,28 @@ def main():
         help="don't check for a newer version",
     )
     args = parser.parse_intermixed_args()
-    if args.command == "ui" and args.files:
-        parser.error("ui takes no files")
-    if args.command == "import" and not args.files:
-        parser.error("import needs at least one file")
+    if args.command in ("ui", "list") and args.files:
+        parser.error(f"{args.command} takes no files")
+    if args.command in ("import", "export") and not args.files:
+        parser.error(f"{args.command} needs at least one file")
+    if args.command in ("ui", "list") and args.no_delete:
+        parser.error("--no-delete is only for import and export")
     DEBUG = args.debug
 
-    files = [(arg, os.path.realpath(arg)) for arg in args.files]
+    resolve = os.path.abspath if args.command == "export" else os.path.realpath
+    files = [(arg, resolve(arg)) for arg in args.files]
     for arg, path in files:
-        if not os.path.isfile(path):
+        if args.command == "import" and not os.path.isfile(path):
             print(f"not a file: {arg}", file=sys.stderr)
+            return 1
+        if args.command == "export" and (arg in ("", ".", "..") or "/" in arg or "\\" in arg or os.path.basename(arg) != arg):
+            print(f"not a ccg file name: {arg} (see {CMD} list)", file=sys.stderr)
+            return 1
+        if args.command == "export" and os.path.lexists(path):
+            print(f"already exists: {arg}", file=sys.stderr)
+            return 1
+        if args.command == "export" and [a for a, _ in files].count(arg) > 1:
+            print(f"named twice: {arg}", file=sys.stderr)
             return 1
 
     os.chdir(ROOT)
@@ -465,7 +606,11 @@ def main():
 
     if args.command == "ui":
         return ui()
-    return import_files(files)
+    if args.command == "list":
+        return list_files()
+    if args.command == "export":
+        return export_files(files, not args.no_delete)
+    return import_files(files, not args.no_delete)
 
 
 if __name__ == "__main__":

@@ -14,8 +14,12 @@ In codebooks, transitive relationships like `A~B` and `B~C` so `A~C` are implict
 
 ## Prerequisites
 
-TODO:
-- TODO
+To install and use `ccg`, you should be able to:
+- Install native applications
+- Understand documentation written for technical users
+- Navigate the filesystem and run specified commands using a terminal
+
+Reach out if you do not meet these prerequisites. I will help you!
 
 ## Installation
 
@@ -25,24 +29,50 @@ To install `ccg`, do the following:
     - [`uv`](https://docs.astral.sh/uv/getting-started/installation/) to start `ccg`
 1. Install required platform-specific dependencies: 
     - **Windows-only**: 
-        - [`Docker Desktop`](https://docs.docker.com/desktop/) to isolate and secure `ccg`
+        - [`Docker Desktop`](https://docs.docker.com/desktop/setup/install/windows-install/) to isolate and secure `ccg`
     - **MacOS-only**: 
-        - [`Docker Desktop`](https://docs.docker.com/desktop/) to isolate and secure `ccg`
+        - [`Docker Desktop`](https://docs.docker.com/desktop/setup/install/mac-install/) to isolate and secure `ccg`
     - **Linux-only**: 
         - [`Docker Engine`](https://docs.docker.com/engine/install/) to isolate and secure `ccg`
         - [`docker-compose`](https://docs.docker.com/compose/install/linux/#install-using-the-repository) to use `Docker Engine`
 1. Install optional dependencies:
     > [!NOTE]
     > `ccg` will still work without installing these dependencies
-    - [`xpra`](https://github.com/Xpra-org/xpra/) to use `ccg` like a native application
+    - [`xpra`](https://github.com/Xpra-org/xpra/) to use `ccg` like a native application. `xpra` is highly recommended.
 1. Install optional platform-specific dependencies:
     > [!NOTE]
     > `ccg` will still work without installing these dependencies
     - **MacOS-only**:
-        - TODO: coreutils for shred
+        - [`coreutils`](https://formulae.brew.sh/formula/coreutils) for more secure file deletion
     - **Linux-only**:
-        - TODO (shred)
+        - [`coreutils`](https://wiki.debian.org/coreutils) for more secure file deletion
 1. Reboot your computer.
+1. Download `ccg`:
+    - Open a terminal:
+        - **Windows-only**: Open `powershell`
+        - **MacOS-only**: Open `terminal`
+        - **Linux-only**: Open `terminal`
+    - Navigate to the `Documents` folder:
+        ```bash
+        cd ~/Documents/
+        ```
+    - Clone the repository:
+        ```bash
+        git clone https://github.com/SupurCalvinHiggins/ccg
+        ```
+1. Install required Python dependencies:
+    - Open a terminal:
+        - **Windows-only**: Open `powershell`
+        - **MacOS-only**: Open `terminal`
+        - **Linux-only**: Open `terminal`
+    - Navigate to the `ccg` folder:
+        ```bash
+        cd ~/Documents/ccg/
+        ``` 
+    - Install required Python dependencies:
+        ```bash
+        uv sync
+        ```
 
 ## Setup
 
