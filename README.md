@@ -6,8 +6,8 @@ A (vibe-coded) tool to visualize code co-occurence graphs.
 
 If you want to understand your codebook's global structure and you have:
 1. Dozens of coded interview transcripts
-1. Thousands of coded quotes
-1. Hundreds of codes
+2. Thousands of coded quotes
+3. Hundreds of codes
 code co-occurence graphs (CCGs) may help.
 
 In codebooks, transitive relationships like `A~B` and `B~C` so `A~C` are implict. Although code `A`'s description may mention code `B`, and code `B`'s description may mention code `C`, noticing the relationship between `A` and `C` through `B` requires additional effort. With large datasets, manually identifying higher-order relationships becomes intractable: if $n$ is the codebook size, the number of potential relationships is $2^n$. Even the number of potential second-order relationships -- $\frac{n^2}{2} - \frac{n}{2}$ -- quickly becomes infeasible. CCGs solve this problem by visualizing "reasonable" higher-order relationships between codes. Researchers can then analyze this smaller set of candidate relationships.
@@ -27,7 +27,7 @@ To install `ccg`, do the following:
 1. Install required dependencies:
     - [`git`](https://git-scm.com/install/) to download and update `ccg`
     - [`uv`](https://docs.astral.sh/uv/getting-started/installation/) to start `ccg`
-1. Install required platform-specific dependencies: 
+2. Install required platform-specific dependencies: 
     - **Windows-only**: 
         - [`Docker Desktop`](https://docs.docker.com/desktop/setup/install/windows-install/) to isolate and secure `ccg`
     - **MacOS-only**: 
@@ -35,19 +35,19 @@ To install `ccg`, do the following:
     - **Ubuntu-only**: 
         - [`Docker Engine`](https://docs.docker.com/engine/install/) to isolate and secure `ccg`
         - [`docker-compose`](https://docs.docker.com/compose/install/Ubuntu/#install-using-the-repository) to use `Docker Engine`
-1. Install optional dependencies:
-    > [!NOTE]
+3. Install optional dependencies:
+    > **Note:**
     > `ccg` will still work without installing these dependencies
     - [`xpra`](https://github.com/Xpra-org/xpra/) to use `ccg` like a native application. `xpra` is highly recommended.
-1. Install optional platform-specific dependencies:
-    > [!NOTE]
+4. Install optional platform-specific dependencies:
+    > **Note:**
     > `ccg` will still work without installing these dependencies
     - **MacOS-only**:
         - [`coreutils`](https://formulae.brew.sh/formula/coreutils) for more secure file deletion
     - **Ubuntu-only**:
         - [`coreutils`](https://wiki.debian.org/coreutils) for more secure file deletion
-1. Reboot your computer.
-1. Download `ccg`:
+5. Reboot your computer.
+6. Download `ccg`:
     - Open a terminal:
         - **Windows-only**: Open `powershell`
         - **MacOS-only**: Open `terminal`
@@ -60,7 +60,7 @@ To install `ccg`, do the following:
         ```bash
         git clone https://github.com/SupurCalvinHiggins/ccg
         ```
-1. Install required Python dependencies:
+7. Install required Python dependencies:
     - Open a terminal:
         - **Windows-only**: Open `powershell`
         - **MacOS-only**: Open `terminal`
@@ -80,17 +80,17 @@ To install `ccg`, do the following:
 
 To start `ccg`, do the following:
 1. Export your codebook(s) as `ccg`-formatted CSV file(s):
-    > [!NOTE]
+    > **Note:**
     > `ccg` requires the following CSV format:
     > ```csv
     > participant,codes
     > <name>,<code1>|<code2>|...|<codeN>
     > ```
 
-    > [!CAUTION]
+    > **Caution:**
     > Do not include sensitive data in codebook filenames. 
     - **Collaborators-only**:
-        > [!NOTE]
+        > **Note:**
         > A formatted version of the FMHWB codebook is available in Google Drive.
         - Open IRB-protected Google Drive
         - Open `6 Analysis - Only De-Identified` 
@@ -98,8 +98,8 @@ To start `ccg`, do the following:
         - Download `full_codebook.csv`
     - Move your codebook(s) into `~/Documents/ccg/`
 
-1. Start `docker`:
-    > [!NOTE]
+2. Start `docker`:
+    > **Note:**
     > Depending on your platform and installation, `docker` might already be started.
     - **Windows-only**:
         - Open `Docker Desktop`
@@ -108,12 +108,12 @@ To start `ccg`, do the following:
     - **Ubuntu-only**
         - Open `terminal`
         - Start `docker`: 
-        ```bash
-        sudo systemctl start docker
-        ```
+            ```bash
+            sudo systemctl start docker
+            ```
 
-1. Import your codebook(s) into `ccg`:
-    > [!NOTE] 
+3. Import your codebook(s) into `ccg`:
+    > **Note:**
     > Each codebook only needs to be imported once. Imported codebooks are encrypted and saved locally between sessions. They are never stored or shared remotely. After importing, unencrypted codebook files are deleted.
 
     - Open a terminal:
@@ -125,22 +125,22 @@ To start `ccg`, do the following:
         cd ~/Documents/ccg/
         ``` 
     - Import the codebooks:
-    > [!HINT]
-    > Replace `<file> [files ...]` with a space-separated list of codebook file paths. 
+        > **Tip:**
+        > Replace `<file> [files ...]` with a space-separated list of codebook file paths. 
 
-    > [!CAUTION]
-    > `ccg` will ask you to create a password. Choose a strong password that you will not forget. Your data cannot be accessed without the password. Your password cannot be recovered. 
+        > **Caution:**
+        > `ccg` will ask you to create a password. Choose a strong password that you will not forget. Your data cannot be accessed without the password. Your password cannot be recovered. 
 
-    > [!HINT]
-    > When you type your password, `ccg` will not display any text. This is normal.
+        > **Tip:**
+        > When you type your password, `ccg` will not display any text. This is normal.
 
-    > [!NOTE]
-    > `ccg` may take several minutes to complete first-time setup. Pass the `--debug` flag to monitor progress. 
-    ```bash
-    uv run ccg.py import <file> [files ...]
-    ```
+        > **Note:**
+        > `ccg` may take several minutes to complete first-time setup. Pass the `--debug` flag to monitor progress. 
+        ```bash
+        uv run ccg.py import <file> [files ...]
+        ```
 
-1. Start `ccg`:
+4. Start `ccg`:
     - Open a terminal:
         - **Windows-only**: Open `powershell`
         - **MacOS-only**: Open `terminal`
@@ -154,8 +154,8 @@ To start `ccg`, do the following:
         uv run ccg.py ui
         ```
 
-1. Login to `ccg`:
-    > [!NOTE]
+5. Login to `ccg`:
+    > **Note:**
     > If `xpra` is installed `ccg` will open as a native window. Otherwise, `ccg` will open in the browser.
     - Enter your password into the terminal window
 
@@ -163,7 +163,7 @@ To start `ccg`, do the following:
 
 To stop `ccg`, do the following:
 1. Close the `ccg` application or terminal.
-    > [!NOTE]
+    > **Note:**
     > Your current visualization will **not** be saved.
 
 ## Usage
