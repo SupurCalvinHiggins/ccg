@@ -61,8 +61,10 @@ def enable_ansi_on_windows():
         pass
 
 
-def banner(first_run, steps=None):
+def banner(first_run, steps=None, note=None):
     lines = [f"\n{B}  {TITLE}Code Co-occurrence Graphs{RESET}\n", f"{B}\n"]
+    if note:
+        lines += [f"{B}  {line}\n" for line in note] + [f"{B}\n"]
     step = 1
     if first_run:
         lines.append(
@@ -83,18 +85,11 @@ def banner(first_run, steps=None):
     return "".join(lines)
 
 
-def ready_block(has_client, url, chose_browser=False):
+def ready_block(url=None):
     text = f"\r\n{B}  {TITLE}Code Co-occurrence Graphs is ready{RESET}\r\n"
-    if chose_browser:
+    if url:
         text += f"{B}\r\n"
-        text += f"{B}  {LINK}{url}{RESET}\r\n"
-    elif not has_client:
-        text += f"{B}\r\n"
-        text += (
-            f"{B}  Native xpra client not found - recommended for best performance.\r\n"
-        )
-        text += f"{B}  {LINK}{url}{RESET}\r\n"
-        text += f"{B}  {SEE_README} to install it.\r\n"
+        text += f"{B}  Open {LINK}{url}{RESET}\r\n"
     return text + "\r\n"
 
 
@@ -317,15 +312,18 @@ def ui(view):
     if view == "native" and not xpra:
         print(f"The native xpra client is not installed. {SEE_README}, or run {CMD} ui --view browser.", file=sys.stderr)
         return 1
+    note = None
+    if not xpra and view != "browser":
+        note = ["Native xpra client not found - recommended for best performance.", f"{SEE_README} to install it."]
     if view == "browser":
         xpra = None
 
     def on_ready(container):
         port = os.environ["XPRA_PORT"]
-        out(ready_block(bool(xpra), f"http://127.0.0.1:{port}/", view == "browser"))
+        out(ready_block(None if xpra else f"http://127.0.0.1:{port}/"))
         open_app(xpra, port)
 
-    return session(banner(first_run()), on_ready)
+    return session(banner(first_run(), note=note), on_ready)
 
 
 def session(banner_text, on_ready):
