@@ -13,7 +13,7 @@ out=/dev/null
 [ "${DEBUG:-0}" = "1" ] && out=/dev/stdout
 trap 'kill "$pid" 2>/dev/null' TERM INT
 xpra start :100 \
-    --start-child="chromium --no-sandbox --disable-dev-shm-usage --disable-gpu --disable-frame-rate-limit --user-data-dir=/tmp/chromium-profile --app=${API_URL:-http://api:8080}" \
+    --start-child="chromium --no-sandbox --window-size=1280,720 --disable-dev-shm-usage --disable-gpu --disable-frame-rate-limit --user-data-dir=/tmp/chromium-profile --app=${API_URL:-http://api:8080}" \
     --bind-tcp=0.0.0.0:10000 \
     --html=on \
     --daemon=no \
@@ -21,6 +21,7 @@ xpra start :100 \
     --exit-with-client=yes \
     --clipboard=yes \
     --dpi=96 \
+    --resize-display=1920x1080 \
     --speaker=off \
     --microphone=off \
     --file-transfer=no \

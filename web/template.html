@@ -24,7 +24,7 @@
   --s9: #959af4; --s10: #a13b85; --s11: #98b224; --s12: #b23641;
   --s13: #09b7dc; --s14: #915c08; --s15: #a366cd; --s16: #8b8c14;
   --other: #b5b3ab;
-  --panel-w: 260px;
+  --panel-w: 320px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -88,6 +88,9 @@ button, input, select { font: inherit; color: inherit; }
 #upload input[type=file] { max-width: 100%; color: var(--ink-2); }
 #upload details summary { cursor: pointer; color: var(--ink-2); }
 #upload details .field { margin-top: 8px; }
+#advanced summary { cursor: pointer; color: var(--ink-2); }
+#advanced[open] summary { margin-bottom: 10px; }
+#advanced .field + .field, #advanced #shade-key { margin-top: 10px; }
 
 
 #body { flex: 1; min-height: 0; display: flex; }
@@ -104,6 +107,7 @@ body.panel-closed #panel { display: none; }
 #panel section { display: flex; flex-direction: column; gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 4px; color: var(--ink-2); }
 .field select { padding: 3px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.field .hint { color: var(--muted); font-size: 12px; }
 .range { display: flex; align-items: center; gap: 8px; }
 .range input[type=range] { flex: 1; min-width: 0; }
 .range input[type=number], .chk input[type=number] {
@@ -111,9 +115,6 @@ body.panel-closed #panel { display: none; }
   background: var(--surface); font-variant-numeric: tabular-nums;
 }
 .chk { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--ink-2); }
-.seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.seg button { border: 0; padding: 3px 10px; background: transparent; color: var(--ink-2); cursor: pointer; }
-.seg button[aria-pressed=true] { background: var(--ink); color: var(--surface); }
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 #shade-key { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 #shade-key .ramp { flex: 1; height: 6px; border-radius: 3px; }
@@ -158,46 +159,54 @@ body.dragging main { outline: 2px dashed var(--accent); outline-offset: -8px; }
   <aside id="panel">
     <section>
       <h2>Edges</h2>
-      <label class="field">Show where
-        <select id="filterBy">
-          <option value="quote.q">quote q-value</option>
-          <option value="participant.q">participant q-value</option>
-          <option value="quote.count">quote count</option>
-          <option value="participant.count">participant count</option>
-          <option value="quote.npmi">quote NPMI</option>
-          <option value="participant.npmi">participant NPMI</option>
+      <label class="field">Definition of co-occurrence
+        <select id="unit">
+          <option value="quote">Codes co-occur in the same quote</option>
+          <option value="participant">Codes co-occur in the same participant</option>
         </select>
       </label>
-      <span class="seg" id="correction" title="False discovery rate correction">
-        <button data-method="bh" aria-pressed="true">BH</button>
-        <button data-method="by" aria-pressed="false">BY</button>
-      </span>
+      <label class="field">Cull edges by
+        <select id="cullBy">
+          <option value="q">q-value (significance)</option>
+          <option value="count">co-occurrence count</option>
+          <option value="npmi">NPMI (association strength)</option>
+        </select>
+      </label>
+      <label class="field" id="correction-field">False discovery rate correction
+        <select id="correction">
+          <option value="bh">Benjamini–Hochberg (less strict)</option>
+          <option value="by">Benjamini–Yekutieli (stricter)</option>
+        </select>
+      </label>
       <div class="field">
         <span id="thr-label"></span>
         <div class="range"><input id="thr" type="range" aria-labelledby="thr-label"><input id="thr-n" type="number" aria-labelledby="thr-label"></div>
       </div>
-      <label class="field">Width
-        <select id="widthBy">
-          <option value="quote.count">quote count</option>
-          <option value="participant.count">participant count</option>
-          <option value="quote.npmi">quote NPMI</option>
-          <option value="participant.npmi">participant NPMI</option>
-        </select>
-      </label>
-      <label class="field" id="shade-field">Shade by
-        <select id="shadeBy">
-          <option value="quote">quote q-value</option>
-          <option value="participant">participant q-value</option>
-          <option value="none">none</option>
-        </select>
-      </label>
-      <div id="shade-key"><span id="shade-lo"></span><span class="ramp"></span><span id="shade-hi"></span></div>
+      <details id="advanced">
+        <summary>Advanced</summary>
+        <label class="field">Thicken edges by
+          <select id="widthBy">
+            <option value="q">q-value (significance)</option>
+            <option value="count">co-occurrence count</option>
+            <option value="npmi">NPMI (association strength)</option>
+          </select>
+        </label>
+        <label class="field">Darken edges by
+          <select id="shadeBy">
+            <option value="q">q-value (significance)</option>
+            <option value="count">co-occurrence count</option>
+            <option value="npmi">NPMI (association strength)</option>
+          </select>
+        </label>
+        <div id="shade-key"><span id="shade-lo"></span><span class="ramp"></span><span id="shade-hi"></span></div>
+      </details>
     </section>
     <section>
       <h2>Layout</h2>
       <div class="field">
-        <span id="res-label">Community resolution</span>
+        <span id="res-label">Color group granularity</span>
         <div class="range"><input id="res" type="range" min="0.2" max="3" step="0.1" aria-labelledby="res-label"><input id="res-n" type="number" min="0.2" max="3" step="0.1" aria-labelledby="res-label"></div>
+        <span class="hint">fewer groups ↔ more groups</span>
       </div>
       <label class="chk"><input id="isolated" type="checkbox"> Show isolated codes</label>
       <div class="buttons">

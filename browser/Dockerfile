@@ -19,6 +19,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN python3 -c 'import json; p = "/etc/chromium/master_preferences"; d = json.load(open(p)); d["selectfile"] = {"last_directory": "/data"}; json.dump(d, open(p, "w"), indent=2)'
 
+RUN mkdir -p /etc/chromium/policies/managed \
+    && echo '{"CommandLineFlagSecurityWarningsEnabled": false}' > /etc/chromium/policies/managed/ccg.json
+
 COPY entrypoint.sh /entrypoint.sh
 RUN sed -i 's/\r$//' /entrypoint.sh && chmod 755 /entrypoint.sh
 

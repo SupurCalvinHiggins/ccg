@@ -5,7 +5,8 @@
     python3 ccg.py import <file> [file...]     copy files into the app's encrypted /data
     python3 ccg.py export <name> [name...]     copy files from /data into this folder
     python3 ccg.py list                        show the files in /data
-    options: --debug, --no-update, --no-delete (import/export: keep the source copy)
+    options: --debug, --no-update, --no-delete (import/export: keep the source copy),
+             --view native|browser (ui: how to show the app; default native if xpra is installed)
 
 Standard library only: this runs on the host, outside any virtualenv.
 """
@@ -82,9 +83,12 @@ def banner(first_run, steps=None):
     return "".join(lines)
 
 
-def ready_block(has_client, url):
+def ready_block(has_client, url, chose_browser=False):
     text = f"\r\n{B}  {TITLE}Code Co-occurrence Graphs is ready{RESET}\r\n"
-    if not has_client:
+    if chose_browser:
+        text += f"{B}\r\n"
+        text += f"{B}  {LINK}{url}{RESET}\r\n"
+    elif not has_client:
         text += f"{B}\r\n"
         text += (
             f"{B}  Native xpra client not found - recommended for best performance.\r\n"
@@ -301,7 +305,7 @@ def first_run():
     return not os.path.exists(os.path.join("encrypted-volume", "gocryptfs.conf"))
 
 
-def ui():
+def ui(view):
     if browser_container():
         print(
             "Code Co-occurrence Graphs is already running. Use the open window, or close it first.",
@@ -310,10 +314,15 @@ def ui():
         return 1
 
     xpra = find_xpra()
+    if view == "native" and not xpra:
+        print(f"The native xpra client is not installed. {SEE_README}, or run {CMD} ui --view browser.", file=sys.stderr)
+        return 1
+    if view == "browser":
+        xpra = None
 
     def on_ready(container):
         port = os.environ["XPRA_PORT"]
-        out(ready_block(bool(xpra), f"http://127.0.0.1:{port}/"))
+        out(ready_block(bool(xpra), f"http://127.0.0.1:{port}/", view == "browser"))
         open_app(xpra, port)
 
     return session(banner(first_run()), on_ready)
@@ -560,6 +569,11 @@ def main():
         help="import/export: keep the source copy instead of deleting it once copied",
     )
     parser.add_argument(
+        "--view",
+        choices=["native", "browser"],
+        help="ui: show the app in the native xpra client or in your web browser (default: native if installed)",
+    )
+    parser.add_argument(
         "--no-update",
         action="store_true",
         help="don't check for a newer version",
@@ -571,6 +585,8 @@ def main():
         parser.error(f"{args.command} needs at least one file")
     if args.command in ("ui", "list") and args.no_delete:
         parser.error("--no-delete is only for import and export")
+    if args.command != "ui" and args.view:
+        parser.error("--view is only for ui")
     DEBUG = args.debug
 
     resolve = os.path.abspath if args.command == "export" else os.path.realpath
@@ -605,7 +621,7 @@ def main():
         return 1
 
     if args.command == "ui":
-        return ui()
+        return ui(args.view)
     if args.command == "list":
         return list_files()
     if args.command == "export":

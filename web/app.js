@@ -126,17 +126,26 @@
 
   function start(DATA) {
     const N_SLOTS = 16;
-    const STORE = "ccg.settings";
+    const STORE = "ccg.settings.v2";
     const DEFAULTS = {
-      filterBy: "quote.q",
+      unit: "quote",
+      cullBy: "q",
       threshold: 0.05,
       correction: "bh",
-      widthBy: "quote.count",
-      shadeBy: "quote",
+      widthBy: "npmi",
+      shadeBy: "npmi",
       resolution: 1,
       isolated: false,
     };
+    const CHOICES = {
+      unit: ["quote", "participant"],
+      cullBy: ["q", "count", "npmi"],
+      correction: ["bh", "by"],
+      widthBy: ["q", "npmi", "count"],
+      shadeBy: ["q", "npmi", "count"],
+    };
     const THRESHOLD_DEFAULT = { q: 0.05, count: 1, npmi: 0.2 };
+    const KIND_LABEL = { q: "q-value", count: "count", npmi: "NPMI" };
 
     const state = loadSettings();
 
@@ -146,25 +155,21 @@
         const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
         for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === typeof DEFAULTS[k]) s[k] = saved[k];
       } catch (e) {}
-      for (const k of ["filterBy", "widthBy", "shadeBy"]) {
-        if (!$(k).querySelector(`option[value="${s[k]}"]`)) s[k] = DEFAULTS[k];
-      }
-      if (!["bh", "by"].includes(s.correction)) s.correction = DEFAULTS.correction;
+      for (const [k, allowed] of Object.entries(CHOICES)) if (!allowed.includes(s[k])) s[k] = DEFAULTS[k];
       return s;
     }
     function saveSettings() {
       try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {}
     }
 
-    const parts = (v) => v.split(".");
-    const filterKind = () => parts(state.filterBy)[1];
-    const isQ = () => filterKind() === "q";
-    const shaded = () => !isQ() && state.shadeBy !== "none";
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const isQ = () => state.cullBy === "q";
+    const usesQ = () => [state.cullBy, state.widthBy, state.shadeBy].includes("q");
     const qOf = (s) => s["q_" + state.correction];
-    const qFloor = (unit) => DATA.units[unit].min_attainable_q[state.correction];
-    const widthValue = (l) => {
-      const [unit, kind] = parts(state.widthBy);
-      return l[unit][kind];
+    const qFloor = (unit = state.unit) => DATA.units[unit].min_attainable_q[state.correction];
+    const strength = (l, kind) => {
+      const s = l[state.unit];
+      return kind === "q" ? -Math.log10(qOf(s)) : s[kind];
     };
 
     const nodes = DATA.codes.map((c, k) => ({ ...c, idx: k }));
@@ -184,7 +189,7 @@
       for (const l of links) {
         if (!g.hasNode(l.a)) g.addNode(l.a);
         if (!g.hasNode(l.b)) g.addNode(l.b);
-        g.addEdge(l.a, l.b, { weight: Math.max(widthValue(l), 0) + 1e-6 });
+        g.addEdge(l.a, l.b, { weight: Math.max(strength(l, state.widthBy), 0) + 1e-6 });
       }
       if (g.size > 0) {
         const res = graphologyLibrary.communitiesLouvain(g, {
@@ -241,17 +246,12 @@
       otherColor = v("--other");
       ink = {
         label: v("--label"), surface: v("--surface"), faint: v("--hairline"),
-        edge: v("--edge"), weak: v("--edge-weak"), strong: v("--edge-strong"),
+        weak: v("--edge-weak"), strong: v("--edge-strong"),
       };
     }
     const slotColor = (s) => (s >= 0 ? palette[s] : otherColor);
 
-    function shadeOf(l) {
-      if (!shaded()) return ink.edge;
-      const lo = Math.log10(qFloor(state.shadeBy));
-      const t = lo < 0 ? Math.log10(qOf(l[state.shadeBy])) / lo : 0;
-      return d3.interpolateLab(ink.weak, ink.strong)(Math.max(0, Math.min(1, t)));
-    }
+    const shadeOf = (l) => d3.interpolateLab(ink.weak, ink.strong)(l.sn);
 
 
     const MAX_SIZE = 40;
@@ -271,13 +271,12 @@
       };
     }
     function edgeStyle(l, dim) {
-      const opacity = shaded() ? 0.8 : 0.3 + 0.6 * l.wn;
       return {
         id: l.id,
         from: l.a,
         to: l.b,
         width: 0.5 + 5 * l.wn,
-        color: { color: shadeOf(l), highlight: ink.label, hover: ink.label, opacity: dim ? 0.05 : opacity },
+        color: { color: shadeOf(l), highlight: ink.label, hover: ink.label, opacity: dim ? 0.05 : 0.8 },
       };
     }
 
@@ -321,11 +320,11 @@
     let current = { links: [], visNodes: [], groups: [], slot: new Map() };
 
     function update() {
-      const [fUnit, fKind] = parts(state.filterBy);
+      const cutoff = threshold();
       const keep = (l) => {
-        const s = l[fUnit];
+        const s = l[state.unit];
         if (s.count < 1) return false;
-        return fKind === "q" ? qOf(s) <= state.threshold : s[fKind] >= state.threshold;
+        return isQ() ? qOf(s) <= cutoff : s[state.cullBy] >= cutoff;
       };
       const links = allLinks.filter(keep);
 
@@ -336,8 +335,17 @@
       }
       const visNodes = nodes.filter((n) => n.degree > 0 || state.isolated);
 
-      const [vmin, vmax] = d3.extent(links, widthValue);
-      for (const l of links) l.wn = vmax > vmin ? (widthValue(l) - vmin) / (vmax - vmin) : 0.5;
+      const spread = (kind) => {
+        const [lo, hi] = d3.extent(links, (l) => strength(l, kind));
+        return (v) => (hi > lo ? (v - lo) / (hi - lo) : 0.5);
+      };
+      const top = -Math.log10(qFloor());
+      const wn = spread(state.widthBy);
+      const sn = state.shadeBy === "q" ? (v) => (top > 0 ? clamp(v / top, 0, 1) : 0) : spread(state.shadeBy);
+      for (const l of links) {
+        l.wn = wn(strength(l, state.widthBy));
+        l.sn = sn(strength(l, state.shadeBy));
+      }
 
       const { slot, groups } = assignSlots(communities(visNodes, links));
       current = { links, visNodes, groups, slot };
@@ -365,6 +373,7 @@
       edgeData.update(links.map((l) => edgeStyle(l, false)));
 
       renderStats(links, visNodes, groups);
+      renderShadeKey();
     }
 
 
@@ -417,7 +426,7 @@
       showTip(
         `<b>${d.id}</b><br>` +
         `<span class="k">links</span> ${d.degree} · ` +
-        `<span class="k">community</span> ${s >= 0 ? "#" + (s + 1) : "none"}<br>` +
+        `<span class="k">color group</span> ${s >= 0 ? "#" + (s + 1) : "none"}<br>` +
         `<span class="k">quotes</span> ${d.n_quotes} · <span class="k">participants</span> ${d.n_participants}`);
       moveTip(pointer.DOM.x, pointer.DOM.y);
     });
@@ -426,14 +435,13 @@
       if (dragging) return;
       const l = current.links.find((o) => o.id === edge);
       if (!l) return;
-      const method = state.correction.toUpperCase();
-      const em = (unitKind, text) =>
-        (unitKind === state.widthBy || unitKind === state.filterBy || (shaded() && unitKind === state.shadeBy + ".q") ? `<b>${text}</b>` : text);
+      const em = (unit, kind, text) =>
+        (unit === state.unit && [state.cullBy, state.widthBy, state.shadeBy].includes(kind) ? `<b>${text}</b>` : text);
       const row = (unit, label) => {
         const s = l[unit];
-        return `<span class="k">${label}</span> ${em(unit + ".count", s.count)} · ` +
-          `<span class="k">NPMI</span> ${em(unit + ".npmi", d3.format(".2f")(s.npmi))} · ` +
-          `<span class="k">q (${method})</span> ${em(unit + ".q", fmt(qOf(s)))}`;
+        return `<span class="k">${label}</span> ${em(unit, "count", s.count)} · ` +
+          `<span class="k">NPMI</span> ${em(unit, "npmi", d3.format(".2f")(s.npmi))} · ` +
+          `<span class="k">q-value</span> ${em(unit, "q", fmt(qOf(s)))}`;
       };
       showTip(
         `<b>${l.a}</b> – <b>${l.b}</b><br>` +
@@ -451,68 +459,73 @@
 
 
     function renderStats(links, visNodes, groups) {
-      $("stats").textContent = `${links.length} edges · ${visNodes.length} codes · ${groups.length} communities`;
+      $("stats").textContent = `${links.length} edges · ${visNodes.length} codes · ${groups.length} color groups`;
     }
 
     function renderShadeKey() {
-      const key = $("shade-key");
-      key.hidden = !shaded();
-      if (key.hidden) return;
-      key.querySelector(".ramp").style.background = `linear-gradient(to right, ${ink.weak}, ${ink.strong})`;
-      $("shade-lo").textContent = "q 1";
-      $("shade-hi").textContent = fmt(qFloor(state.shadeBy));
+      $("shade-key").querySelector(".ramp").style.background = `linear-gradient(to right, ${ink.weak}, ${ink.strong})`;
+      let lo = "q 1";
+      let hi = "q " + fmt(qFloor());
+      if (state.shadeBy !== "q") {
+        const [a, b] = d3.extent(current.links, (l) => l[state.unit][state.shadeBy]);
+        const f = state.shadeBy === "npmi" ? d3.format(".2f") : d3.format("d");
+        lo = a === undefined ? "" : `${KIND_LABEL[state.shadeBy]} ${f(a)}`;
+        hi = b === undefined ? "" : f(b);
+      }
+      $("shade-lo").textContent = lo;
+      $("shade-hi").textContent = hi;
     }
 
 
     const thr = $("thr");
     const thrN = $("thr-n");
-    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+    const threshold = () => clamp(state.threshold, ...thresholdBounds());
 
     function thresholdBounds() {
-      const [unit, kind] = parts(state.filterBy);
-      if (kind === "q") return [qFloor(unit), 1];
-      if (kind === "count") return [1, d3.max(allLinks, (l) => l[unit].count) || 1];
+      if (isQ()) return [qFloor(), 1];
+      if (state.cullBy === "count") return [1, d3.max(allLinks, (l) => l[state.unit].count) || 1];
       return [-1, 1];
     }
 
-    function configureFilters() {
-      for (const o of $("filterBy").options) {
-        const [unit, kind] = parts(o.value);
-        o.disabled = kind === "q" && qFloor(unit) >= 1;
-      }
-      if ($("filterBy").querySelector(`option[value="${state.filterBy}"]`).disabled) {
-        state.filterBy = parts(state.filterBy)[0] + ".count";
+    const CONTROLS = ["unit", "cullBy", "correction", "widthBy", "shadeBy"];
+
+    function configureControls() {
+      const noQ = qFloor() >= 1;
+      if (noQ && isQ()) {
+        state.cullBy = "count";
         state.threshold = THRESHOLD_DEFAULT.count;
       }
-      $("filterBy").value = state.filterBy;
-      $("shade-field").hidden = isQ();
-      $("correction").hidden = !(isQ() || shaded());
+      for (const id of ["cullBy", "widthBy", "shadeBy"]) {
+        $(id).querySelector('[value="q"]').disabled = noQ;
+        if (noQ && state[id] === "q") state[id] = "npmi";
+      }
+      for (const id of CONTROLS) $(id).value = state[id];
+      $("correction-field").hidden = !usesQ();
       configureThreshold();
-      renderShadeKey();
     }
 
     function configureThreshold() {
-      const [unit, kind] = parts(state.filterBy);
       const [lo, hi] = thresholdBounds();
-      state.threshold = clamp(state.threshold, lo, hi);
-      if (kind === "q") {
-        $("thr-label").textContent = `${unit} q-value (${state.correction.toUpperCase()}) ≤`;
+      if (isQ()) {
+        $("thr-label").textContent = "Keep edges with q-value ≤";
         Object.assign(thr, { min: Math.log10(lo), max: 0, step: 0.01 });
         Object.assign(thrN, { min: lo, max: 1, step: "any" });
-      } else if (kind === "count") {
-        $("thr-label").textContent = `${unit} count ≥`;
+      } else if (state.cullBy === "count") {
+        $("thr-label").textContent = "Keep edges with count ≥";
         Object.assign(thr, { min: lo, max: Math.max(lo + 1, hi), step: 1 });
         Object.assign(thrN, { min: lo, max: hi, step: 1 });
       } else {
-        $("thr-label").textContent = `${unit} NPMI ≥`;
+        $("thr-label").textContent = "Keep edges with NPMI ≥";
         Object.assign(thr, { min: -1, max: 1, step: 0.01 });
         Object.assign(thrN, { min: -1, max: 1, step: 0.01 });
       }
       showThreshold();
     }
     function showThreshold() {
-      thr.value = isQ() ? Math.log10(state.threshold) : state.threshold;
-      thrN.value = isQ() ? +state.threshold.toPrecision(3) : state.threshold;
+      const t = threshold();
+      thr.value = isQ() ? Math.log10(t) : t;
+      thrN.value = isQ() ? +t.toPrecision(3) : t;
     }
 
     function changed() {
@@ -520,13 +533,14 @@
       update();
     }
 
-    $("filterBy").addEventListener("change", (e) => {
-      const before = filterKind();
-      state.filterBy = e.target.value;
-      if (filterKind() !== before) state.threshold = THRESHOLD_DEFAULT[filterKind()];
-      configureFilters();
-      changed();
-    });
+    for (const id of CONTROLS) {
+      $(id).addEventListener("change", (e) => {
+        if (id === "cullBy" && e.target.value !== state.cullBy) state.threshold = THRESHOLD_DEFAULT[e.target.value];
+        state[id] = e.target.value;
+        configureControls();
+        changed();
+      });
+    }
     thr.addEventListener("input", () => {
       const [lo, hi] = thresholdBounds();
       state.threshold = clamp(isQ() ? Math.pow(10, +thr.value) : +thr.value, lo, hi);
@@ -539,26 +553,6 @@
       const [lo, hi] = thresholdBounds();
       state.threshold = clamp(v, lo, hi);
       showThreshold();
-      changed();
-    });
-
-    function setCorrection(method) {
-      state.correction = method;
-      d3.selectAll("#correction button").attr("aria-pressed", function () { return this.dataset.method === method; });
-      configureFilters();
-    }
-    d3.selectAll("#correction button").on("click", function () {
-      setCorrection(this.dataset.method);
-      changed();
-    });
-
-    $("widthBy").value = state.widthBy;
-    $("widthBy").addEventListener("change", (e) => { state.widthBy = e.target.value; changed(); });
-
-    $("shadeBy").value = state.shadeBy;
-    $("shadeBy").addEventListener("change", (e) => {
-      state.shadeBy = e.target.value;
-      configureFilters();
       changed();
     });
 
@@ -596,8 +590,8 @@
     $("panel").hidden = false;
 
     readColors();
-    setCorrection(state.correction);
-    const recolor = () => { readColors(); renderShadeKey(); update(); };
+    configureControls();
+    const recolor = () => { readColors(); update(); };
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", recolor);
     new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 

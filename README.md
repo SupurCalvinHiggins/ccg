@@ -61,10 +61,6 @@ To install `ccg`, do the following:
         git clone https://github.com/SupurCalvinHiggins/ccg
         ```
 7. Install required Python dependencies:
-    - Open a terminal:
-        - **Windows-only**: Open `powershell`
-        - **MacOS-only**: Open `terminal`
-        - **Ubuntu-only**: Open `terminal`
     - Navigate to the `ccg` folder:
         ```bash
         cd ~/Documents/ccg/
@@ -88,7 +84,7 @@ To start `ccg`, do the following:
     > ```
 
     > **Caution:**
-    > Do not include sensitive data in codebook filenames. 
+    > Do not include sensitive data in codebook filenames. Unencrypted file names might be saved.
     - **Collaborators-only**:
         > **Note:**
         > A formatted version of the FMHWB codebook is available in Google Drive.
@@ -141,10 +137,6 @@ To start `ccg`, do the following:
         ```
 
 4. Start `ccg`:
-    - Open a terminal:
-        - **Windows-only**: Open `powershell`
-        - **MacOS-only**: Open `terminal`
-        - **Ubuntu-only**: Open `terminal`
     - Navigate to the `ccg` folder:
         ```bash
         cd ~/Documents/ccg/
@@ -195,3 +187,21 @@ concerning:
 - Closing the terminal, or ccg crashing or being killed, now stops ccg's containers too: `ccg.py ui` starts a hidden helper process that runs `docker compose down` as soon as ccg.py ends, however it ends. Only a shutdown or logout that also kills the helper can leave them running; then run `docker compose down` in the folder.
 - `ccg.py` checks GitHub for a newer version on each run (both `ui` and `import`) and asks before updating with `git pull`; after updating it says to run it again and prints the command. `--no-update` turns the check off. Updating needs git and a `git clone`d folder (not a ZIP download); otherwise, or without internet, it prints a one-line note and starts as usual. Local edits to ccg's files can make the update fail; it then starts the current version.
 - `start.py` and `import.py` were merged into one script, `ccg.py`: `python3 ccg.py ui` starts the app and `python3 ccg.py import <file> [file...]` copies files into the running app's encrypted `/data` (on Windows, `py ccg.py …`). Both take `--debug` and `--no-update`, in any position, and share the same update and Docker checks. `import` now fails with "ccg isn't running" if the app isn't started, and its "run again" hints repeat the exact command that was typed. `import` refuses to overwrite a file that's already in `/data` (including two files with the same name in one import); the originals are then kept. A symlinked file is resolved first, so the real file is what gets copied and deleted.
+
+
+## TODOs:
+- read data from atlasti standard qual data format so others can easily use (https://www.qdasoftware.org/) .qdpx and .qdc files
+- discourse analysis? implied causal map
+- negative links
+- access quotes by clicking on nodes, edges
+
+UI:
+- choose between quote or participant
+- choose between q-value, count or nmpi for culling
+- for q-value choose between BH and BY
+- choose threshold for culling
+
+
+advanced (default both to nmpi)
+- choose between q-value, nmpi, count for width
+- choose between q-value, nmpi, count for shade
