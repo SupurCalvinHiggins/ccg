@@ -590,7 +590,9 @@
         `<b>${d.id}</b><br>` +
         `<span class="k">links</span> ${d.degree} · ` +
         `<span class="k">color group</span> ${s >= 0 ? "#" + (s + 1) : "none"}<br>` +
-        `<span class="k">quotes</span> ${d.n_quotes} · <span class="k">participants</span> ${d.n_participants}`);
+        (state.unit === "quote"
+          ? `<span class="k">quotes</span> ${d.n_quotes}`
+          : `<span class="k">participants</span> ${d.n_participants}`));
       moveTip(pointer.DOM.x, pointer.DOM.y);
     });
 
@@ -608,8 +610,7 @@
       };
       showTip(
         `<b>${l.a}</b> – <b>${l.b}</b><br>` +
-        row("quote", "quotes with both") + "<br>" +
-        row("participant", "participants with both"));
+        row(state.unit, state.unit === "quote" ? "quotes with both" : "participants with both"));
       moveTip(pointer.DOM.x, pointer.DOM.y);
     });
 
