@@ -4,13 +4,11 @@ A (vibe-coded) tool to visualize code co-occurence graphs.
 
 ## Overview
 
-If you want to understand your codebook's global structure and you have:
-1. Dozens of coded interview transcripts
-2. Thousands of coded quotes
-3. Hundreds of codes
-code co-occurence graphs (CCGs) may help.
+Qualitative researchers must construct meaning from large codebooks. These codebooks explicitly note local relationships between codes but leave important global relationships implicit. For example, although code `A`'s description may mention code `B` and code `B`'s description may mention code `C`, code `A`'s description might not mention the indirect relationship with `C` through `B`. A researcher would need to reconstruct the global relationship between `A` and `C` from the local relationships in the codebook.
 
-In codebooks, transitive relationships like `A~B` and `B~C` so `A~C` are implict. Although code `A`'s description may mention code `B`, and code `B`'s description may mention code `C`, noticing the relationship between `A` and `C` through `B` requires additional effort. With large datasets, manually identifying higher-order relationships becomes intractable: if $n$ is the codebook size, the number of potential relationships is $2^n$. Even the number of potential second-order relationships -- $\frac{n^2}{2} - \frac{n}{2}$ -- quickly becomes infeasible. CCGs solve this problem by visualizing "reasonable" higher-order relationships between codes. Researchers can then analyze this smaller set of candidate relationships.
+However, with large codebooks, manually identifying global relationships becomes intractable. If $n$ is the codebook size, the number of potential relationships is at least $2^n - \binom{n}{2}$. With only $30$ codes, there are at least $\approx 10^9$ potential relationships. Of course, very few of these potential relationships are meaningful.
+
+Code co-occurence graphs (CCGs) can help reduce the number of potential relationships by identifying "reasonable" global relationships. CCGs assume two codes are locally related if they co-occur (e.g. a single quote contains both codes) at an elevated rate. These local relationships between codes are used to construct global relationships. CCGs assume that relationships are transitive (i.e. if `A` is related to `B` and `B` is related to `C`, then `A` is related to `C`) and commutative (i.e. if `A` is related to `B`, then `B` is related to `A`). Under these assumptions, potential global relationships can be visualized as an undirected graph. Researchers can then use this graph for exploratory data analysis.
 
 ## Prerequisites
 
@@ -18,6 +16,7 @@ To install and use `ccg`, you should be able to:
 - Install native applications
 - Understand documentation written for technical users
 - Navigate the filesystem and run specified commands using a terminal
+- Export your data as an `.atlasti` project
 
 Reach out if you do not meet these prerequisites. I will help you!
 
@@ -75,23 +74,14 @@ To install `ccg`, do the following:
 ### Starting `ccg`
 
 To start `ccg`, do the following:
-1. Export your codebook(s) as `ccg`-formatted CSV file(s):
-    > **Note:**
-    > `ccg` requires the following CSV format:
-    > ```csv
-    > participant,codes
-    > <name>,<code1>|<code2>|...|<codeN>
-    > ```
-
+1. Export your codebook(s) as `.atlasti` project file(s):
     > **Caution:**
     > Do not include sensitive data in codebook filenames. Unencrypted file names might be saved.
-    - **Collaborators-only**:
-        > **Note:**
-        > A formatted version of the FMHWB codebook is available in Google Drive.
-        - Open IRB-protected Google Drive
-        - Open `6 Analysis - Only De-Identified` 
-        - Open `2025 Faculty Interviews`
-        - Download `full_codebook.csv`
+    - **`ATLAS.ti Web`-only**:
+        - Open your `ATLAS.ti Web` project
+        - Click on `Project Settings`
+        - Click on `Export Project`
+        - Click on `Export for ATLAS.ti Desktop`
     - Move your codebook(s) into `~/Documents/ccg/`
 
 2. Start `docker`:
@@ -160,39 +150,48 @@ To stop `ccg`, do the following:
 
 ## Usage
 
-TODO
-- blur when moving expected
-- `data` folder
+`ccg` is under active development. I will write a usage guide when `ccg`'s interface stabilizes. For now, reach out to me with any questions!
 
 ## Advanced
 
+### Updates
+
+`ccg` applies updates automatically via `git`. `ccg` will not update when the repository contains local changes, or when the `--no-update` flag is provided.
+
+### File Management
+
+Imported files can be exported with the `export <file> [files ...]` subcommand. To access available files for export, use the `list` subcommand. By default, both `import` and `export` subcommands delete the source file. To retain the source file, provide the `--no-delete` flag.
+
 ### Debugging
 
-TODO
+To view logs and track progress, pass the `--debug` flag.
 
 ### Backups
 
-TODO
-- Data lives in `encrypted-volume/` inside that folder, so re-downloading into a new folder starts empty unless `encrypted-volume/` is moved over.
+Encrypted data is stored in `ccg/encrypted-volume/`. Inside `ccg`, files stored in the `data` folder will persist in `encrypted-volume/`. To make a backup of the encrypted data, copy `encrypted-volume/`.
 
 ### Security 
 
-TODO
+`ccg` is secure against accidental data leakage and unsophisticated attackers. However, several attack vectors exist, including:
+1. Supply chain attacks with container escape
+2. Local machine access (hot)
 
--  Xpra's port on 127.0.0.1 has no authentication by choice -- any other local account on a shared machine could attach.
-- tmpfs-backed paths (chromium profile, numba cache, gocryptfs's /data mountpoint) can still be paged to host swap under memory pressure if the host has swap enabled -- disable swap or use encrypted swap.
+Although these attack vectors require significant expertise, frontier AI systems may allow unsophisticated actors to conduct such attacks. Personally, I wouldn't worry about it: at this threat level, ~all of your software is vulnerable.
 
-concerning:
+## Roadmap
 
-- Closing the terminal, or ccg crashing or being killed, now stops ccg's containers too: `ccg.py ui` starts a hidden helper process that runs `docker compose down` as soon as ccg.py ends, however it ends. Only a shutdown or logout that also kills the helper can leave them running; then run `docker compose down` in the folder.
-- `ccg.py` checks GitHub for a newer version on each run (both `ui` and `import`) and asks before updating with `git pull`; after updating it says to run it again and prints the command. `--no-update` turns the check off. Updating needs git and a `git clone`d folder (not a ZIP download); otherwise, or without internet, it prints a one-line note and starts as usual. Local edits to ccg's files can make the update fail; it then starts the current version.
-- `start.py` and `import.py` were merged into one script, `ccg.py`: `python3 ccg.py ui` starts the app and `python3 ccg.py import <file> [file...]` copies files into the running app's encrypted `/data` (on Windows, `py ccg.py …`). Both take `--debug` and `--no-update`, in any position, and share the same update and Docker checks. `import` now fails with "ccg isn't running" if the app isn't started, and its "run again" hints repeat the exact command that was typed. `import` refuses to overwrite a file that's already in `/data` (including two files with the same name in one import); the originals are then kept. A symlinked file is resolved first, so the real file is what gets copied and deleted.
+### Features
 
-## Writeup TODO:
-- README update needed: Setup step 1 describes exporting a ccg-formatted CSV (and downloading `full_codebook.csv` for collaborators). ccg now accepts only an ATLAS.ti project export (`.atlasti`): each coded quotation is a quote and each document a participant.
-- negative links (writeup, not meaningful)
-- UI writeup
+- [ ] Improve performance
+- [ ] Define co-occurence with implied causal map (Jeanne: this may be similar to discourse analysis)
 
-## TODOs:
-- discourse analysis? implied causal map
-- investigate what negative `sOffset`/`eOffset` values mean in `segmentedTextLoc` (seen: -1, -2; ccg currently reads a negative offset as the start of its segment, i.e. the end of the previous one)
+### Non-features
+
+- Negative relationships between links are not meaningful. They require extremely loose thresholds and only undercover interview protocol structure. 
+
+### Bugs
+
+- [ ] In some cases, `ccg.py` usage shows invalid flags. Switch subcommands to subparsers and associate flags with subparsers.
+- [ ] Sometimes, the `x` button on the quote menu is not clickable. Either remove the `x` button, or make it work.
+- [ ] Isolated codes sometimes become large blue bubbles. These blue bubbles do not disappear when show isolated codes is disabled.
+- [ ] `.atlasti` `content` file format sometimes uses negative `sOffset` and/or `eOffset`. Negative offsets are currently interpreted as segment endpoints. The meaning of negative offsets is unclear, but the endpoint interpretation seems to only ignore/retain newlines.
