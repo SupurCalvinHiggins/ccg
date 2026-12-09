@@ -68,6 +68,12 @@ def compute(records, n_perm: int, seed: int, progress=print_progress) -> dict:
     return {"codes": codes, "pairs": pairs, "units": units, "meta": meta}
 
 
+def quote_list(records, texts, codes: list[str]) -> list[dict]:
+    """The quotes for the page: participant, indices into codes, and text (or None)."""
+    index = {c: i for i, c in enumerate(codes)}
+    return [{"p": p, "c": [index[c] for c in cs], "t": t} for (p, cs), t in zip(records, texts)]
+
+
 def render_html(data: dict | None) -> str:
     """With data=None the page starts empty and asks ccg.server for data."""
     template = (WEB / "template.html").read_text()
@@ -89,7 +95,7 @@ def main():
     args = ap.parse_args()
 
     if args.data:
-        records, warnings = load_data(args.data)
+        records, _, warnings = load_data(args.data)
         for w in warnings:
             print(f"warning: {w}")
     else:

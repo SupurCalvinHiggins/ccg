@@ -195,6 +195,4 @@ concerning:
 
 ## TODOs:
 - discourse analysis? implied causal map
-- why graph is a ball
-- on hover edge, node show only relevant data
-- access quotes by clicking on nodes, edges
+- investigate what negative `sOffset`/`eOffset` values mean in `segmentedTextLoc` (seen: -1, -2; ccg currently reads a negative offset as the start of its segment, i.e. the end of the previous one)

@@ -621,6 +621,63 @@
     network.on("blurNode", clearHover);
     network.on("blurEdge", clearHover);
 
+    function showQuotes(title, list) {
+      const byParticipant = new Map();
+      for (const q of list) {
+        if (!byParticipant.has(q.p)) byParticipant.set(q.p, []);
+        byParticipant.get(q.p).push(q);
+      }
+      $("quotes-title").textContent = `${title} — ${list.length} quote${list.length === 1 ? "" : "s"}`;
+      const out = [];
+      const sorted = [...byParticipant].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+      for (const [p, qs] of sorted) {
+        const h = document.createElement("h3");
+        h.textContent = p;
+        out.push(h);
+        for (const q of qs) {
+          const div = document.createElement("div");
+          div.className = "q";
+          const text = document.createElement("p");
+          if (q.t) text.textContent = q.t;
+          else { text.textContent = "text unavailable"; text.className = "na"; }
+          const codes = document.createElement("div");
+          codes.className = "codes";
+          codes.textContent = q.c.map((k) => DATA.codes[k].id).join(", ");
+          div.append(text, codes);
+          out.push(div);
+        }
+      }
+      $("quotes-list").replaceChildren(...out);
+      $("quotes-list").scrollTop = 0;
+      $("quotes").hidden = false;
+    }
+    const closeQuotes = () => { $("quotes").hidden = true; };
+    $("quotes-close").addEventListener("click", closeQuotes);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeQuotes(); });
+
+    network.on("click", ({ nodes: clickedNodes, edges: clickedEdges }) => {
+      if (!DATA.quotes) return;
+      if (clickedNodes.length) {
+        const k = nodeById.get(clickedNodes[0]).idx;
+        showQuotes(clickedNodes[0], DATA.quotes.filter((q) => q.c.includes(k)));
+      } else if (clickedEdges.length) {
+        const l = current.links.find((o) => o.id === clickedEdges[0]);
+        if (!l) return;
+        const a = nodeById.get(l.a).idx, b = nodeById.get(l.b).idx;
+        let list;
+        if (state.unit === "quote") {
+          list = DATA.quotes.filter((q) => q.c.includes(a) && q.c.includes(b));
+        } else {
+          const has = (k) => new Set(DATA.quotes.filter((q) => q.c.includes(k)).map((q) => q.p));
+          const withA = has(a), withB = has(b);
+          list = DATA.quotes.filter((q) => withA.has(q.p) && withB.has(q.p) && (q.c.includes(a) || q.c.includes(b)));
+        }
+        showQuotes(`${l.a} – ${l.b}`, list);
+      } else {
+        closeQuotes();
+      }
+    });
+
 
     function renderStats(links, visNodes, groups) {
       $("stats").textContent = `${links.length} edges · ${visNodes.length} codes · ${groups.length} color groups`;

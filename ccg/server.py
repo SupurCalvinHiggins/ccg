@@ -20,7 +20,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from .build import compute, render_html
+from .build import compute, quote_list, render_html
 from .data import parse_atlasti
 
 MAX_UPLOAD = 500 * 1024 * 1024
@@ -34,15 +34,15 @@ class Job:
         self.lock = threading.Lock()
         self.status = {"state": "idle"}
 
-    def start(self, records, warnings, n_perm: int, seed: int, source: str) -> bool:
+    def start(self, records, texts, warnings, n_perm: int, seed: int, source: str) -> bool:
         with self.lock:
             if self.status["state"] == "running":
                 return False
             self.status = {"state": "running", "mode": None, "done": 0, "total": n_perm}
-        threading.Thread(target=self._run, args=(records, warnings, n_perm, seed, source), daemon=True).start()
+        threading.Thread(target=self._run, args=(records, texts, warnings, n_perm, seed, source), daemon=True).start()
         return True
 
-    def _run(self, records, warnings, n_perm, seed, source):
+    def _run(self, records, texts, warnings, n_perm, seed, source):
         def progress(mode, done, total):
             with self.lock:
                 self.status = {"state": "running", "mode": mode, "done": done, "total": total}
@@ -51,6 +51,7 @@ class Job:
             result = compute(records, n_perm, seed, progress)
             result["meta"]["source"] = source
             result["meta"]["warnings"] = warnings
+            result["quotes"] = quote_list(records, texts, [c["id"] for c in result["codes"]])
             status = {"state": "done", "result": result}
         except Exception as e:
             status = {"state": "error", "error": f"{type(e).__name__}: {e}"}
@@ -89,10 +90,10 @@ class Handler(BaseHTTPRequestHandler):
             source = query.get("name", ["upload.atlasti"])[0][:200]
             if not 1 <= n_perm <= MAX_PERM:
                 raise ValueError(f"n_perm must be between 1 and {MAX_PERM:,}")
-            records, warnings = parse_atlasti(body)
+            records, texts, warnings = parse_atlasti(body)
         except ValueError as e:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
-        if not self.job.start(records, warnings, n_perm, seed, source):
+        if not self.job.start(records, texts, warnings, n_perm, seed, source):
             return self._json(HTTPStatus.CONFLICT, {"error": "a computation is already running"})
         self._json(HTTPStatus.ACCEPTED, {"state": "running"})
 

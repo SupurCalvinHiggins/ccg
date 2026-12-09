@@ -143,6 +143,20 @@ body.dragging main { outline: 2px dashed var(--accent); outline-offset: -8px; }
   box-shadow: 0 2px 8px rgba(0,0,0,0.12); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 #tip .k { color: var(--muted); }
+#quotes {
+  position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(440px, calc(100% - 24px));
+  display: flex; flex-direction: column; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.16);
+}
+#quotes[hidden] { display: none; }
+#quotes header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--hairline); }
+#quotes-title { flex: 1; min-width: 0; font-weight: 600; }
+#quotes-list { overflow: auto; padding: 4px 12px 12px; }
+#quotes h3 { font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+#quotes .q { margin: 0 0 10px; padding-left: 8px; border-left: 2px solid var(--hairline); }
+#quotes .q p { margin: 0; white-space: pre-wrap; }
+#quotes .q .na { color: var(--muted); font-style: italic; }
+#quotes .q .codes { color: var(--muted); font-size: 12px; margin-top: 2px; }
 
 @media (max-width: 760px) {
   #body { flex-direction: column; }
@@ -233,6 +247,10 @@ body.dragging main { outline: 2px dashed var(--accent); outline-offset: -8px; }
     </div></div>
     <div id="graph"></div>
     <div id="tip" hidden></div>
+    <section id="quotes" hidden aria-labelledby="quotes-title">
+      <header><span id="quotes-title"></span><button class="btn" id="quotes-close" type="button" aria-label="Close">×</button></header>
+      <div id="quotes-list"></div>
+    </section>
   </main>
 </div>
 

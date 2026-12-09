@@ -31,7 +31,7 @@ each document is stored in a separate folder named after the associated content 
 inside each folder is a `content` file
 content files follow this format:
 section 0 (header):
-u16 ID
+16 bytes (ID)
 u64[12] A[i] is the section i offset (section i is from A[i] to A[i+1], A[11] is filesize)
 section 1 (text):
 UTF-16LE, no BOM, paragraphs end in U+2029
