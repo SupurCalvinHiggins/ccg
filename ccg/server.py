@@ -1,4 +1,4 @@
-"""Serve the graph page and compute statistics for an uploaded CSV.
+"""Serve the graph page and compute statistics for an uploaded ATLAS.ti project.
 
     python -m ccg.server --port 8000
 
@@ -7,7 +7,7 @@ disk, and everything is gone when the server stops. One computation runs at a
 time, and the latest result replaces the previous one.
 
     GET  /             the page
-    POST /api/run      body: the CSV; query: n_perm, seed, name (file name to
+    POST /api/run      body: the .atlasti; query: n_perm, seed, name (file name to
                        show on the page). Starts a run.
     GET  /api/status   {"state": "idle" | "running" | "done" | "error", ...};
                        includes "result" once done.
@@ -21,9 +21,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from .build import compute, render_html
-from .data import parse_data
+from .data import parse_atlasti
 
-MAX_UPLOAD = 50 * 1024 * 1024
+MAX_UPLOAD = 500 * 1024 * 1024
 MAX_PERM = 100_000_000
 
 
@@ -34,15 +34,15 @@ class Job:
         self.lock = threading.Lock()
         self.status = {"state": "idle"}
 
-    def start(self, records, n_perm: int, seed: int, source: str) -> bool:
+    def start(self, records, warnings, n_perm: int, seed: int, source: str) -> bool:
         with self.lock:
             if self.status["state"] == "running":
                 return False
             self.status = {"state": "running", "mode": None, "done": 0, "total": n_perm}
-        threading.Thread(target=self._run, args=(records, n_perm, seed, source), daemon=True).start()
+        threading.Thread(target=self._run, args=(records, warnings, n_perm, seed, source), daemon=True).start()
         return True
 
-    def _run(self, records, n_perm, seed, source):
+    def _run(self, records, warnings, n_perm, seed, source):
         def progress(mode, done, total):
             with self.lock:
                 self.status = {"state": "running", "mode": mode, "done": done, "total": total}
@@ -50,6 +50,7 @@ class Job:
         try:
             result = compute(records, n_perm, seed, progress)
             result["meta"]["source"] = source
+            result["meta"]["warnings"] = warnings
             status = {"state": "done", "result": result}
         except Exception as e:
             status = {"state": "error", "error": f"{type(e).__name__}: {e}"}
@@ -85,15 +86,13 @@ class Handler(BaseHTTPRequestHandler):
             query = parse_qs(url.query)
             n_perm = int(query.get("n_perm", ["1000000"])[0])
             seed = int(query.get("seed", ["0"])[0])
-            source = query.get("name", ["upload.csv"])[0][:200]
+            source = query.get("name", ["upload.atlasti"])[0][:200]
             if not 1 <= n_perm <= MAX_PERM:
                 raise ValueError(f"n_perm must be between 1 and {MAX_PERM:,}")
-            records = parse_data(body.decode("utf-8-sig"))
-            if not records:
-                raise ValueError("CSV has no rows")
-        except (ValueError, UnicodeDecodeError) as e:
+            records, warnings = parse_atlasti(body)
+        except ValueError as e:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
-        if not self.job.start(records, n_perm, seed, source):
+        if not self.job.start(records, warnings, n_perm, seed, source):
             return self._json(HTTPStatus.CONFLICT, {"error": "a computation is already running"})
         self._json(HTTPStatus.ACCEPTED, {"state": "running"})
 

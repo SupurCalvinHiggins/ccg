@@ -1,12 +1,9 @@
 """Compute co-occurrence statistics and write a self-contained HTML graph.
 
-    python -m ccg.build --data quotes.csv --n-perm 1000000 --seed 0 --out graph.html
+    python -m ccg.build --data project.atlasti --n-perm 1000000 --seed 0 --out graph.html
 
-The CSV has one row per quote, with header `participant,codes`, codes separated by `|`:
-
-    participant,codes
-    P01,trust|communication
-    P01,cost
+The data is an ATLAS.ti project export (.atlasti): each coded quotation is a quote,
+and each document is a participant.
 """
 
 import argparse
@@ -85,19 +82,22 @@ def render_html(data: dict | None) -> str:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--data", help="CSV with header participant,codes (default: fake data)")
+    ap.add_argument("--data", help="ATLAS.ti project export, .atlasti (default: fake data)")
     ap.add_argument("--n-perm", type=int, default=1_000_000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="graph.html")
     args = ap.parse_args()
 
     if args.data:
-        records = load_data(args.data)
+        records, warnings = load_data(args.data)
+        for w in warnings:
+            print(f"warning: {w}")
     else:
         print("no --data given; using fake data")
-        records = make_fake_data(0)
+        records, warnings = make_fake_data(0), []
     data = compute(records, args.n_perm, args.seed)
     data["meta"]["source"] = Path(args.data).name if args.data else "fake data"
+    data["meta"]["warnings"] = warnings
     Path(args.out).write_text(render_html(data))
     print(f"wrote {args.out}")
 

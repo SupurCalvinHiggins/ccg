@@ -188,20 +188,13 @@ concerning:
 - `ccg.py` checks GitHub for a newer version on each run (both `ui` and `import`) and asks before updating with `git pull`; after updating it says to run it again and prints the command. `--no-update` turns the check off. Updating needs git and a `git clone`d folder (not a ZIP download); otherwise, or without internet, it prints a one-line note and starts as usual. Local edits to ccg's files can make the update fail; it then starts the current version.
 - `start.py` and `import.py` were merged into one script, `ccg.py`: `python3 ccg.py ui` starts the app and `python3 ccg.py import <file> [file...]` copies files into the running app's encrypted `/data` (on Windows, `py ccg.py …`). Both take `--debug` and `--no-update`, in any position, and share the same update and Docker checks. `import` now fails with "ccg isn't running" if the app isn't started, and its "run again" hints repeat the exact command that was typed. `import` refuses to overwrite a file that's already in `/data` (including two files with the same name in one import); the originals are then kept. A symlinked file is resolved first, so the real file is what gets copied and deleted.
 
+## Writeup TODO:
+- README update needed: Setup step 1 describes exporting a ccg-formatted CSV (and downloading `full_codebook.csv` for collaborators). ccg now accepts only an ATLAS.ti project export (`.atlasti`): each coded quotation is a quote and each document a participant.
+- negative links (writeup, not meaningful)
+- UI writeup
 
 ## TODOs:
-- read data from atlasti standard qual data format so others can easily use (https://www.qdasoftware.org/) .qdpx and .qdc files
 - discourse analysis? implied causal map
-- negative links
+- why graph is a ball
+- on hover edge, node show only relevant data
 - access quotes by clicking on nodes, edges
-
-UI:
-- choose between quote or participant
-- choose between q-value, count or nmpi for culling
-- for q-value choose between BH and BY
-- choose threshold for culling
-
-
-advanced (default both to nmpi)
-- choose between q-value, nmpi, count for width
-- choose between q-value, nmpi, count for shade

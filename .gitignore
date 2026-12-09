@@ -13,6 +13,7 @@ wheels/
 *.xls
 *.docx
 *.txt
+*.atlasti
 
 *.swp
 

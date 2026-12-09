@@ -14,6 +14,47 @@
   if (EMBEDDED) start(EMBEDDED);
   else uploader();
 
+  function components(ids, links) {
+    const index = new Map(ids.map((id, i) => [id, i]));
+    const adj = ids.map(() => []);
+    for (const l of links) {
+      const a = index.get(l.a), b = index.get(l.b);
+      adj[a].push(b);
+      adj[b].push(a);
+    }
+    const seen = new Array(ids.length).fill(false);
+    const parts = [];
+    for (let s = 0; s < ids.length; s++) {
+      if (seen[s]) continue;
+      const members = [s];
+      seen[s] = true;
+      for (let k = 0; k < members.length; k++) {
+        for (const v of adj[members[k]]) if (!seen[v]) { seen[v] = true; members.push(v); }
+      }
+      parts.push({ ids: members.map((v) => ids[v]), d: distances(members, adj) });
+    }
+    return parts;
+  }
+
+  function randomLayout(ids) {
+    const spread = 120 * Math.sqrt(ids.length + 1);
+    return new Map(ids.map((id) => [id, { x: (Math.random() - 0.5) * spread, y: (Math.random() - 0.5) * spread }]));
+  }
+
+  function distances(members, adj) {
+    const n = members.length;
+    const local = new Map(members.map((v, i) => [v, i]));
+    return members.map((src) => {
+      const dist = new Array(n).fill(Infinity);
+      dist[local.get(src)] = 0;
+      const queue = [src];
+      for (let k = 0; k < queue.length; k++) {
+        const u = queue[k], du = dist[local.get(u)];
+        for (const v of adj[u]) if (dist[local.get(v)] === Infinity) { dist[local.get(v)] = du + 1; queue.push(v); }
+      }
+      return dist;
+    });
+  }
 
   function uploader() {
     const runner = $("runner");
@@ -33,7 +74,7 @@
 
     function showProgress(text, frac = 0) {
       form.hidden = true;
-      $("csv-help").hidden = true;
+      $("upload-help").hidden = true;
       runError.hidden = true;
       progress.hidden = false;
       $("job").textContent = text;
@@ -41,7 +82,7 @@
     }
     function showForm(error = "") {
       form.hidden = false;
-      $("csv-help").hidden = false;
+      $("upload-help").hidden = false;
       progress.hidden = true;
       runError.hidden = !error;
       runError.textContent = error;
@@ -82,13 +123,13 @@
     }
 
     async function submit(file) {
-      if (!file) return showForm("Choose a CSV file first.");
+      if (!file) return showForm("Choose an .atlasti file first.");
       const qs = new URLSearchParams({ n_perm: $("nperm").value, seed: $("seed").value, name: file.name });
       run.disabled = true;
       if (started) setRunbox(true);
       showProgress("Uploading…");
       try {
-        const res = await fetch("api/run?" + qs, { method: "POST", body: file, headers: { "Content-Type": "text/csv" } });
+        const res = await fetch("api/run?" + qs, { method: "POST", body: file, headers: { "Content-Type": file.type || "application/octet-stream" } });
         if (!res.ok) return showForm((await res.json()).error);
       } catch (err) {
         return showForm("Upload failed: " + err.message);
@@ -136,6 +177,7 @@
       shadeBy: "npmi",
       resolution: 1,
       isolated: false,
+      spacing: 100,
     };
     const CHOICES = {
       unit: ["quote", "participant"],
@@ -285,39 +327,150 @@
     const nodeData = new vis.DataSet();
     const edgeData = new vis.DataSet();
     const network = new vis.Network($("graph"), { nodes: nodeData, edges: edgeData }, {
-      physics: {
-        solver: "forceAtlas2Based",
-        forceAtlas2Based: {
-          gravitationalConstant: -50, centralGravity: 0.01, springLength: 100,
-          springConstant: 0.08, damping: 0.4, avoidOverlap: 0,
-        },
-        stabilization: { iterations: 1000, fit: false },
-      },
+      physics: false,
       layout: { randomSeed: 1 },
       nodes: { shape: "dot", borderWidth: 1.5, font: { size: FONT_SIZE, face: fontFamily, strokeWidth: 3 } },
       edges: { smooth: false, hoverWidth: 0, selectionWidth: 0 },
       interaction: { hover: true },
     });
 
+    const STIFFNESS = 0.8, DAMPING = 0.5, PUSH = 0.5, MAX_STEP = 15, GAP = 30;
+    let sim = null, held = -1, frame = 0, fitWhenSettled = false;
 
-    let fitAfterLayout = true;
-    network.on("stabilized", () => {
-      if (!fitAfterLayout) return;
-      fitAfterLayout = false;
-      network.fit();
+    function prepare() {
+      const ids = current.parts.flatMap((p) => p.ids);
+      const n = ids.length;
+      const part = new Int32Array(n);
+      let pairs = 0;
+      current.parts.forEach((p) => { pairs += (p.ids.length * (p.ids.length - 1)) / 2; });
+      const pa = new Int32Array(pairs), pb = new Int32Array(pairs);
+      const rest = new Float64Array(pairs), kpair = new Float64Array(pairs);
+      let start = 0, k = 0;
+      current.parts.forEach((p, g) => {
+        const m = p.ids.length;
+        const weight = p.d.map((row, i) => row.reduce((a, dij, j) => a + (i === j ? 0 : 1 / (dij * dij)), 0));
+        for (let i = 0; i < m; i++) {
+          part[start + i] = g;
+          for (let j = i + 1; j < m; j++, k++) {
+            const d2 = p.d[i][j] * p.d[i][j];
+            pa[k] = start + i;
+            pb[k] = start + j;
+            rest[k] = p.d[i][j] * state.spacing;
+            kpair[k] = STIFFNESS / (d2 * Math.max(weight[i], weight[j]));
+          }
+        }
+        start += m;
+      });
+      const body = ids.map((id) => network.body.nodes[id]);
+      const radius = Float64Array.from(ids, (id) => nodeSize(nodeById.get(id)));
+      const x = new Float64Array(n), y = new Float64Array(n);
+      body.forEach((node, i) => { x[i] = node.x; y[i] = node.y; });
+      sim = {
+        ids, index: new Map(ids.map((id, i) => [id, i])), body, radius, part, pa, pb, rest, kpair, x, y,
+        vx: new Float64Array(n), vy: new Float64Array(n), fx: new Float64Array(n), fy: new Float64Array(n),
+      };
+    }
+
+    function nearbyPairs(x, y, visit) {
+      const size = Math.max(state.spacing, 2 * MAX_SIZE + GAP);
+      const grid = new Map();
+      for (let i = 0; i < x.length; i++) {
+        const key = Math.floor(x[i] / size) * 1e6 + Math.floor(y[i] / size);
+        const cell = grid.get(key);
+        if (cell) cell.push(i); else grid.set(key, [i]);
+      }
+      for (let i = 0; i < x.length; i++) {
+        const cx = Math.floor(x[i] / size), cy = Math.floor(y[i] / size);
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -1; oy <= 1; oy++) {
+            const cell = grid.get((cx + ox) * 1e6 + cy + oy);
+            if (cell) for (const j of cell) if (j > i) visit(i, j);
+          }
+        }
+      }
+    }
+
+    function simulate() {
+      const { body, radius, part, pa, pb, rest, kpair, x, y, vx, vy, fx, fy } = sim;
+      const n = x.length;
+      if (held >= 0) { x[held] = body[held].x; y[held] = body[held].y; }
+      fx.fill(0);
+      fy.fill(0);
+      for (let k = 0; k < pa.length; k++) {
+        const a = pa[k], b = pb[k];
+        const dx = x[b] - x[a], dy = y[b] - y[a];
+        const len = Math.sqrt(dx * dx + dy * dy) || 1e-9;
+        const s = (kpair[k] * (len - rest[k])) / len;
+        fx[a] += s * dx; fy[a] += s * dy;
+        fx[b] -= s * dx; fy[b] -= s * dy;
+      }
+      nearbyPairs(x, y, (i, j) => {
+        const dx = x[j] - x[i], dy = y[j] - y[i];
+        const len = Math.sqrt(dx * dx + dy * dy) || 1e-9;
+        const touch = radius[i] + radius[j] + GAP;
+        const cutoff = part[i] === part[j] ? touch : Math.max(state.spacing, touch);
+        if (len >= cutoff) return;
+        const f = (PUSH * (cutoff - len)) / len;
+        fx[i] -= f * dx; fy[i] -= f * dy;
+        fx[j] += f * dx; fy[j] += f * dy;
+      });
+      let moved = 0;
+      for (let i = 0; i < n; i++) {
+        if (i === held) continue;
+        let ux = (vx[i] + fx[i]) * DAMPING, uy = (vy[i] + fy[i]) * DAMPING;
+        const speed = Math.sqrt(ux * ux + uy * uy);
+        if (speed > MAX_STEP) { ux *= MAX_STEP / speed; uy *= MAX_STEP / speed; }
+        vx[i] = ux;
+        vy[i] = uy;
+        if (speed > moved) moved = speed;
+        x[i] += ux;
+        y[i] += uy;
+        body[i].x = x[i];
+        body[i].y = y[i];
+      }
+      if (fitWhenSettled) network.fit();
+      else network.redraw();
+      if (held >= 0 || moved > 0.05) {
+        frame = requestAnimationFrame(simulate);
+      } else {
+        stopSimulation();
+        fitWhenSettled = false;
+      }
+    }
+
+    function startSimulation() {
+      stopSimulation();
+      prepare();
+      frame = requestAnimationFrame(simulate);
+    }
+
+    function stopSimulation() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      held = -1;
+      if (sim) nodeData.update(sim.ids.map((id, i) => ({ id, x: sim.x[i], y: sim.y[i] })));
+      sim = null;
+    }
+
+    network.on("dragStart", (p) => {
+      if (!p.nodes.length) return;
+      if (!frame) startSimulation();
+      held = sim.index.get(String(p.nodes[0])) ?? -1;
     });
+    network.on("dragEnd", () => { held = -1; });
 
     function reshuffle() {
-      const spread = 120 * Math.sqrt(current.visNodes.length + 1);
-      nodeData.update(current.visNodes.map((n) => ({
-        id: n.id, x: (Math.random() - 0.5) * spread, y: (Math.random() - 0.5) * spread,
-      })));
-      fitAfterLayout = true;
-      network.startSimulation();
+      stopSimulation();
+      const ids = current.visNodes.map((n) => n.id);
+      const layout = randomLayout(ids);
+      nodeData.update(ids.map((id) => ({ id, ...layout.get(id) })));
+      network.fit();
+      fitWhenSettled = true;
+      startSimulation();
     }
 
 
-    let current = { links: [], visNodes: [], groups: [], slot: new Map() };
+    let current = { links: [], visNodes: [], groups: [], slot: new Map(), parts: [] };
 
     function update() {
       const cutoff = threshold();
@@ -356,9 +509,14 @@
       const keepEdges = new Set(links.map((l) => l.id));
       edgeData.remove(edgeData.getIds().filter((id) => !keepEdges.has(id)));
       nodeData.remove(nodeData.getIds().filter((id) => !keepNodes.has(id)));
+      stopSimulation();
+      current.parts = components(visNodes.map((n) => n.id), links);
+      const layout = Object.keys(pos).length ? null : randomLayout(visNodes.map((n) => n.id));
       nodeData.update(visNodes.map((n) => {
         const item = nodeStyle(n, false);
-        if (!pos[n.id]) {
+        if (layout) {
+          Object.assign(item, layout.get(n.id));
+        } else if (!pos[n.id]) {
           const nb = links
             .filter((l) => l.a === n.id || l.b === n.id)
             .map((l) => pos[l.a === n.id ? l.b : l.a])
@@ -371,6 +529,11 @@
         return item;
       }));
       edgeData.update(links.map((l) => edgeStyle(l, false)));
+      if (layout) {
+        network.fit();
+        fitWhenSettled = true;
+      }
+      startSimulation();
 
       renderStats(links, visNodes, groups);
       renderShadeKey();
@@ -573,6 +736,23 @@
       changed();
     });
 
+    const SPACING = [80, 300];
+    $("spacing").value = $("spacing-n").value = state.spacing = clamp(state.spacing, ...SPACING);
+    $("spacing").addEventListener("input", (e) => {
+      state.spacing = +e.target.value;
+      $("spacing-n").value = state.spacing;
+      saveSettings();
+      startSimulation();
+    });
+    $("spacing-n").addEventListener("change", (e) => {
+      const v = +e.target.value;
+      if (e.target.value === "" || !Number.isFinite(v)) { e.target.value = state.spacing; return; }
+      state.spacing = clamp(v, ...SPACING);
+      e.target.value = $("spacing").value = state.spacing;
+      saveSettings();
+      startSimulation();
+    });
+
     $("isolated").checked = state.isolated;
     $("isolated").addEventListener("change", (e) => { state.isolated = e.target.checked; changed(); });
 
@@ -586,6 +766,15 @@
       `${m.n_participants.toLocaleString()} participants`,
       `${DATA.units.quote.n_perm.toLocaleString()} permutations`,
     ].filter(Boolean).join(" · ");
+    const warnings = m.warnings || [];
+    $("warnings").hidden = !warnings.length;
+    $("warnings").querySelector("summary").textContent =
+      `${warnings.length} import warning${warnings.length === 1 ? "" : "s"}: ccg may have misread this file`;
+    $("warnings").querySelector("ul").replaceChildren(...warnings.map((w) => {
+      const li = document.createElement("li");
+      li.textContent = w;
+      return li;
+    }));
     $("empty").hidden = true;
     $("panel").hidden = false;
 

@@ -19,6 +19,7 @@
   --edge-weak: #d9d8d1;
   --edge-strong: #2b2b29;
   --accent: #2a78d6;
+  --warn: #915c08;
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
   --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
   --s9: #959af4; --s10: #a13b85; --s11: #98b224; --s12: #b23641;
@@ -31,7 +32,7 @@
     color-scheme: dark;
     --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7;
     --muted: #898781; --hairline: #2c2c2a; --border: rgba(255,255,255,0.10);
-    --edge: #7d7c76; --label: #e6e5e0; --accent: #3987e5;
+    --edge: #7d7c76; --label: #e6e5e0; --accent: #3987e5; --warn: #eda100;
     --edge-weak: #3d3d3a; --edge-strong: #e6e5e0;
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
     --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
@@ -44,7 +45,7 @@
   color-scheme: dark;
   --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7;
   --muted: #898781; --hairline: #2c2c2a; --border: rgba(255,255,255,0.10);
-  --edge: #7d7c76; --label: #e6e5e0; --accent: #3987e5;
+  --edge: #7d7c76; --label: #e6e5e0; --accent: #3987e5; --warn: #eda100;
     --edge-weak: #3d3d3a; --edge-strong: #e6e5e0;
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
   --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
@@ -68,6 +69,9 @@ button, input, select { font: inherit; color: inherit; }
 }
 #top h1 { font-size: 14px; font-weight: 600; margin: 0; }
 #summary { color: var(--ink-2); font-variant-numeric: tabular-nums; flex: 1; min-width: 0; }
+#warnings { padding: 6px 16px; border-bottom: 1px solid var(--hairline); background: var(--surface); color: var(--warn); }
+#warnings summary { cursor: pointer; }
+#warnings ul { margin: 6px 0 0; padding-left: 20px; }
 .btn {
   border: 1px solid var(--border); border-radius: 6px; background: transparent;
   padding: 4px 10px; cursor: pointer; color: var(--ink-2);
@@ -127,7 +131,7 @@ main { position: relative; flex: 1; min-width: 0; background: var(--surface); }
   position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center;
   padding: 24px; color: var(--ink-2);
 }
-#empty .card, #csv-help { max-width: 380px; display: flex; flex-direction: column; gap: 12px; }
+#empty .card, #upload-help { max-width: 380px; display: flex; flex-direction: column; gap: 12px; }
 #empty p { margin: 0; }
 #empty pre { margin: 0; background: var(--page); border: 1px solid var(--hairline); border-radius: 6px; padding: 8px 12px; }
 #empty code { background: var(--page); border: 1px solid var(--hairline); border-radius: 4px; padding: 1px 4px; }
@@ -155,6 +159,7 @@ body.dragging main { outline: 2px dashed var(--accent); outline-offset: -8px; }
   <button class="btn" id="newrun" aria-expanded="false" aria-controls="runbox" hidden>New run ▾</button>
   <div id="runbox" hidden></div>
 </header>
+<details id="warnings" hidden><summary></summary><ul></ul></details>
 <div id="body">
   <aside id="panel">
     <section>
@@ -204,6 +209,11 @@ body.dragging main { outline: 2px dashed var(--accent); outline-offset: -8px; }
     <section>
       <h2>Layout</h2>
       <div class="field">
+        <span id="spacing-label">Spacing</span>
+        <div class="range"><input id="spacing" type="range" min="80" max="300" step="10" aria-labelledby="spacing-label"><input id="spacing-n" type="number" min="80" max="300" step="10" aria-labelledby="spacing-label"></div>
+        <span class="hint">tighter ↔ wider</span>
+      </div>
+      <div class="field">
         <span id="res-label">Color group granularity</span>
         <div class="range"><input id="res" type="range" min="0.2" max="3" step="0.1" aria-labelledby="res-label"><input id="res-n" type="number" min="0.2" max="3" step="0.1" aria-labelledby="res-label"></div>
         <span class="hint">fewer groups ↔ more groups</span>
@@ -217,11 +227,8 @@ body.dragging main { outline: 2px dashed var(--accent); outline-offset: -8px; }
   </aside>
   <main>
     <div id="empty" hidden><div class="card" id="empty-card">
-      <div id="csv-help">
-        <p>Choose or drop a CSV with one row per quote. Codes are separated by <code>|</code>:</p>
-        <pre>participant,codes
-P01,trust|communication
-P01,cost</pre>
+      <div id="upload-help">
+        <p>Choose or drop an ATLAS.ti project export (<code>.atlasti</code>). Each coded quotation is a quote, and each document is a participant.</p>
       </div>
     </div></div>
     <div id="graph"></div>
@@ -231,7 +238,7 @@ P01,cost</pre>
 
 <div id="runner" hidden>
 <form id="upload">
-  <input id="file" type="file" accept=".csv,text/csv" aria-label="CSV file">
+  <input id="file" type="file" accept=".atlasti" aria-label="ATLAS.ti project (.atlasti)">
   <details>
     <summary>Advanced</summary>
     <label class="field">Permutations <input id="nperm" type="number" min="1" max="100000000" step="1" value="1000000"></label>
