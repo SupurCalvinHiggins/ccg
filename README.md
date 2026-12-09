@@ -184,6 +184,7 @@ Although these attack vectors require significant expertise, frontier AI systems
 
 - [ ] Improve performance
 - [ ] Define co-occurence with implied causal map (Jeanne: this may be similar to discourse analysis)
+- [ ] Handle more QDA file formats. We use `.atlasti` now because it is the only format exported by `ATLAS.ti Web`.
 
 ### Non-features
 
