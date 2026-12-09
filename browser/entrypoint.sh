@@ -9,11 +9,13 @@ trap 'fusermount3 -u /data' EXIT
 export XDG_RUNTIME_DIR=/tmp/xdg
 mkdir -m 700 -p "$XDG_RUNTIME_DIR"
 
+rm -f /data/.ccg-profile/Singleton*
+
 out=/dev/null
 [ "${DEBUG:-0}" = "1" ] && out=/dev/stdout
 trap 'kill "$pid" 2>/dev/null' TERM INT
 xpra start :100 \
-    --start-child="chromium --no-sandbox --window-size=1280,720 --disable-dev-shm-usage --disable-gpu --disable-frame-rate-limit --user-data-dir=/tmp/chromium-profile --app=${API_URL:-http://api:8080}" \
+    --start-child="chromium --no-sandbox --window-size=1280,720 --disable-dev-shm-usage --disable-gpu --disable-frame-rate-limit --user-data-dir=/data/.ccg-profile --app=${API_URL:-http://api:8080}" \
     --bind-tcp=0.0.0.0:10000 \
     --html=on \
     --daemon=no \

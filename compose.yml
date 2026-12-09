@@ -2,6 +2,7 @@ services:
   api:
     build: .
     image: ccg
+    init: true
     networks:
       - backend
     read_only: true

@@ -11,6 +11,27 @@
     window.dispatchEvent(new Event("resize"));
   });
 
+  function cacheOp(mode, op) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open("ccg-cache", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("results");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("results", mode);
+        const req = op(tx.objectStore("results"));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  }
+  const cache = {
+    get: (key) => cacheOp("readonly", (s) => s.get(key)).catch(() => undefined),
+    put: (key, value) => cacheOp("readwrite", (s) => s.put(value, key)).catch(() => undefined),
+    keys: () => cacheOp("readonly", (s) => s.getAllKeys()).catch(() => []),
+    clear: () => cacheOp("readwrite", (s) => s.clear()).catch(() => undefined),
+  };
+  const cacheKey = (hash, nPerm, seed) => `${hash}|${nPerm}|${seed}`;
+
   if (EMBEDDED) start(EMBEDDED);
   else uploader();
 
@@ -112,25 +133,52 @@
         setTimeout(poll, 500);
       } else if (st.state === "done") {
         if (started) return location.reload();
-        started = true;
-        showForm();
-        runbox.appendChild(runner);
-        newrun.hidden = false;
-        start(st.result);
+        const m = st.result.meta;
+        if (m.hash) await cache.put(cacheKey(m.hash, st.result.units.quote.n_perm, m.seed), st.result);
+        show(st.result);
       } else if (st.state === "error") {
         showForm(st.error);
       }
     }
 
-    async function submit(file) {
+    function show(result) {
+      started = true;
+      showForm();
+      runbox.appendChild(runner);
+      newrun.hidden = false;
+      start(result);
+    }
+
+    async function showCached(key, name) {
+      const result = await cache.get(key);
+      if (!result) return false;
+      result.meta.source = name;
+      if (started) {
+        sessionStorage.setItem("ccg.show", JSON.stringify([key, name]));
+        location.reload();
+      } else {
+        show(result);
+      }
+      return true;
+    }
+
+    async function submit(file, useCache = true) {
       if (!file) return showForm("Choose an .atlasti file first.");
-      const qs = new URLSearchParams({ n_perm: $("nperm").value, seed: $("seed").value, name: file.name });
+      const nPerm = $("nperm").value, seed = $("seed").value;
+      const suffix = `|${nPerm}|${seed}`;
+      const cached = useCache ? (await cache.keys()).filter((k) => String(k).endsWith(suffix)).map((k) => k.slice(0, -suffix.length)) : [];
+      const qs = new URLSearchParams({ n_perm: nPerm, seed, name: file.name, cached: cached.join(",") });
       run.disabled = true;
       if (started) setRunbox(true);
       showProgress("Uploading…");
       try {
         const res = await fetch("api/run?" + qs, { method: "POST", body: file, headers: { "Content-Type": file.type || "application/octet-stream" } });
-        if (!res.ok) return showForm((await res.json()).error);
+        const body = await res.json();
+        if (!res.ok) return showForm(body.error);
+        if (body.state === "cached") {
+          if (await showCached(cacheKey(body.hash, nPerm, seed), file.name)) return;
+          return submit(file, false);
+        }
       } catch (err) {
         return showForm("Upload failed: " + err.message);
       }
@@ -161,7 +209,20 @@
       if (!run.disabled) submit(e.dataTransfer.files[0]);
     });
 
-    poll();
+    (async () => {
+      const version = document.querySelector('meta[name="ccg-version"]').content;
+      if ((await cache.get("version")) !== version) {
+        await cache.clear();
+        await cache.put("version", version);
+      }
+      const pending = sessionStorage.getItem("ccg.show");
+      sessionStorage.removeItem("ccg.show");
+      if (pending) {
+        const [key, name] = JSON.parse(pending);
+        if (await showCached(key, name)) return;
+      }
+      poll();
+    })();
   }
 
 

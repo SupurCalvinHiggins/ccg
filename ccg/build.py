@@ -7,6 +7,7 @@ and each document is a participant.
 """
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -74,12 +75,21 @@ def quote_list(records, texts, codes: list[str]) -> list[dict]:
     return [{"p": p, "c": [index[c] for c in cs], "t": t} for (p, cs), t in zip(records, texts)]
 
 
-def render_html(data: dict | None) -> str:
+def app_version(dirs=(Path(__file__).resolve().parent, WEB)) -> str:
+    """A hash of ccg's code and web files; it changes whenever the app does."""
+    h = hashlib.sha256()
+    for d in dirs:
+        for f in sorted(p for p in Path(d).rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+            h.update(f.relative_to(d).as_posix().encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()
+
+
+def render_html(data: dict | None, version: str = "") -> str:
     """With data=None the page starts empty and asks ccg.server for data."""
     template = (WEB / "template.html").read_text()
     app = (WEB / "app.js").read_text()
     payload = json.dumps(data).replace("</", "<\\/")
-    html = template.replace("/*__DATA__*/", payload).replace("/*__APP__*/", app)
+    html = template.replace("/*__DATA__*/", payload).replace("/*__VERSION__*/", version).replace("/*__APP__*/", app)
     for placeholder, filename in VENDOR_FILES.items():
         vendored = (WEB / "vendor" / filename).read_text()
         html = html.replace(placeholder, vendored)
