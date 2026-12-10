@@ -513,13 +513,6 @@
       sim = null;
     }
 
-    network.on("dragStart", (p) => {
-      if (!p.nodes.length) return;
-      if (!frame) startSimulation();
-      held = sim.index.get(String(p.nodes[0])) ?? -1;
-    });
-    network.on("dragEnd", () => { held = -1; });
-
     function reshuffle() {
       stopSimulation();
       const ids = current.visNodes.map((n) => n.id);
@@ -565,12 +558,12 @@
       current = { links, visNodes, groups, slot };
       dimmed = { nodes: new Set(), edges: new Set() };
 
+      stopSimulation();
       const pos = network.getPositions();
       const keepNodes = new Set(visNodes.map((n) => n.id));
       const keepEdges = new Set(links.map((l) => l.id));
       edgeData.remove(edgeData.getIds().filter((id) => !keepEdges.has(id)));
       nodeData.remove(nodeData.getIds().filter((id) => !keepNodes.has(id)));
-      stopSimulation();
       current.parts = components(visNodes.map((n) => n.id), links);
       const layout = Object.keys(pos).length ? null : randomLayout(visNodes.map((n) => n.id));
       nodeData.update(visNodes.map((n) => {
@@ -605,8 +598,17 @@
       return x < 0.001 ? x.toExponential(1) : d3.format(".3~g")(x);
     }
 
-    function showTip(html) {
-      tip.innerHTML = html;
+    function el(tag, className, text) {
+      const e = document.createElement(tag);
+      if (className) e.className = className;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    const b = (text) => el("b", "", text);
+    const k = (text) => el("span", "k", text);
+    const br = () => el("br");
+    function showTip(...parts) {
+      tip.replaceChildren(...parts);
       tip.hidden = false;
     }
     function moveTip(x, y) {
@@ -632,8 +634,14 @@
     }
 
     let dragging = false;
-    network.on("dragStart", () => { dragging = true; clearHover(); });
-    network.on("dragEnd", () => { dragging = false; });
+    network.on("dragStart", (p) => {
+      dragging = true;
+      clearHover();
+      if (!p.nodes.length) return;
+      if (!frame) startSimulation();
+      held = sim.index.get(String(p.nodes[0])) ?? -1;
+    });
+    network.on("dragEnd", () => { dragging = false; held = -1; });
 
     network.on("hoverNode", ({ node, pointer }) => {
       if (dragging) return;
@@ -648,12 +656,12 @@
         new Set(current.links.filter((l) => l.a !== node && l.b !== node).map((l) => l.id)));
       const s = current.slot.get(node);
       showTip(
-        `<b>${d.id}</b><br>` +
-        `<span class="k">links</span> ${d.degree} · ` +
-        `<span class="k">color group</span> ${s >= 0 ? "#" + (s + 1) : "none"}<br>` +
-        (state.unit === "quote"
-          ? `<span class="k">quotes</span> ${d.n_quotes}`
-          : `<span class="k">participants</span> ${d.n_participants}`));
+        b(d.id), br(),
+        k("links"), ` ${d.degree} · `,
+        k("color group"), ` ${s >= 0 ? "#" + (s + 1) : "none"}`, br(),
+        ...(state.unit === "quote"
+          ? [k("quotes"), ` ${d.n_quotes}`]
+          : [k("participants"), ` ${d.n_participants}`]));
       moveTip(pointer.DOM.x, pointer.DOM.y);
     });
 
@@ -662,16 +670,18 @@
       const l = current.links.find((o) => o.id === edge);
       if (!l) return;
       const em = (unit, kind, text) =>
-        (unit === state.unit && [state.cullBy, state.widthBy, state.shadeBy].includes(kind) ? `<b>${text}</b>` : text);
+        (unit === state.unit && [state.cullBy, state.widthBy, state.shadeBy].includes(kind) ? b(text) : String(text));
       const row = (unit, label) => {
         const s = l[unit];
-        return `<span class="k">${label}</span> ${em(unit, "count", s.count)} · ` +
-          `<span class="k">NPMI</span> ${em(unit, "npmi", d3.format(".2f")(s.npmi))} · ` +
-          `<span class="k">q-value</span> ${em(unit, "q", fmt(qOf(s)))}`;
+        return [
+          k(label), " ", em(unit, "count", s.count), " · ",
+          k("NPMI"), " ", em(unit, "npmi", d3.format(".2f")(s.npmi)), " · ",
+          k("q-value"), " ", em(unit, "q", fmt(qOf(s))),
+        ];
       };
       showTip(
-        `<b>${l.a}</b> – <b>${l.b}</b><br>` +
-        row(state.unit, state.unit === "quote" ? "quotes with both" : "participants with both"));
+        b(l.a), " – ", b(l.b), br(),
+        ...row(state.unit, state.unit === "quote" ? "quotes with both" : "participants with both"));
       moveTip(pointer.DOM.x, pointer.DOM.y);
     });
 
@@ -713,7 +723,6 @@
       $("quotes").hidden = false;
     }
     const closeQuotes = () => { $("quotes").hidden = true; };
-    $("quotes-close").addEventListener("click", closeQuotes);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeQuotes(); });
 
     network.on("click", ({ nodes: clickedNodes, edges: clickedEdges }) => {

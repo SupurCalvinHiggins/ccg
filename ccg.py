@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Code Co-occurrence Graphs.
 
-    python3 ccg.py ui                          (Linux/macOS; py ccg.py on Windows)
-    python3 ccg.py import <file> [file...]     copy files into the app's encrypted /data
-    python3 ccg.py export <name> [name...]     copy files from /data into this folder
-    python3 ccg.py list                        show the files in /data
+    uv run ccg.py ui
+    uv run ccg.py import <file> [file...]     copy files into the app's encrypted /data
+    uv run ccg.py export <name> [name...]     copy files from /data into this folder
+    uv run ccg.py list                        show the files in /data
     options: --debug, --no-update, --no-delete (import/export: keep the source copy),
              --view native|browser (ui: how to show the app; default native if xpra is installed)
 
-Standard library only: this runs on the host, outside any virtualenv.
+Standard library only: this runs on the host.
 """
 import argparse
 import os
@@ -26,7 +26,7 @@ IS_MACOS = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
 
 SEE_README = 'See "Installation" in README.md'
-CMD = "py ccg.py" if os.name == "nt" else "python3 ccg.py"
+CMD = "uv run ccg.py"
 
 DEBUG = False
 HIDDEN = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
@@ -553,38 +553,44 @@ def list_files():
 
 def main():
     global DEBUG
-    parser = argparse.ArgumentParser(prog="ccg.py", description="Code Co-occurrence Graphs.")
-    parser.add_argument("command", choices=["ui", "import", "export", "list"])
-    parser.add_argument("files", nargs="*", help="files to import, or names (from list) to export")
-    parser.add_argument(
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument(
         "--debug",
         action="store_true",
         help="show the normally hidden docker/xpra output",
     )
-    parser.add_argument(
-        "--no-delete",
-        action="store_true",
-        help="import/export: keep the source copy instead of deleting it once copied",
-    )
-    parser.add_argument(
-        "--view",
-        choices=["native", "browser"],
-        help="ui: show the app in the native xpra client or in your web browser (default: native if installed)",
-    )
-    parser.add_argument(
+    common.add_argument(
         "--no-update",
         action="store_true",
         help="don't check for a newer version",
     )
-    args = parser.parse_intermixed_args()
-    if args.command in ("ui", "list") and args.files:
-        parser.error(f"{args.command} takes no files")
-    if args.command in ("import", "export") and not args.files:
-        parser.error(f"{args.command} needs at least one file")
-    if args.command in ("ui", "list") and args.no_delete:
-        parser.error("--no-delete is only for import and export")
-    if args.command != "ui" and args.view:
-        parser.error("--view is only for ui")
+    parser = argparse.ArgumentParser(prog=CMD, description="Code Co-occurrence Graphs.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    ui_parser = commands.add_parser("ui", parents=[common], help="start ccg")
+    ui_parser.add_argument(
+        "--view",
+        choices=["native", "browser"],
+        help="show the app in the native xpra client or in your web browser (default: native if installed)",
+    )
+    for name, files_help, help_text in (
+        ("import", "files to import", "copy files into ccg"),
+        ("export", "names (from list) to export", "copy files out of ccg"),
+    ):
+        sub = commands.add_parser(name, parents=[common], help=help_text)
+        sub.add_argument("files", nargs="+", help=files_help)
+        sub.add_argument(
+            "--no-delete",
+            action="store_true",
+            help="keep the source copy instead of deleting it once copied",
+        )
+    commands.add_parser("list", parents=[common], help="show the files in ccg")
+    for sub in commands.choices.values():
+        sub.set_defaults(files=[], no_delete=False, view=None)
+    command = sys.argv[1] if len(sys.argv) > 1 else ""
+    if command not in commands.choices:
+        parser.parse_args()
+    args = commands.choices[command].parse_intermixed_args(sys.argv[2:])
+    args.command = command
     DEBUG = args.debug
 
     resolve = os.path.abspath if args.command == "export" else os.path.realpath

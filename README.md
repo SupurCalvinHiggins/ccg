@@ -196,3 +196,7 @@ Although these attack vectors require significant expertise, frontier AI systems
 - [ ] Sometimes, the `x` button on the quote menu is not clickable. Either remove the `x` button, or make it work.
 - [ ] Isolated codes sometimes become large blue bubbles. These blue bubbles do not disappear when show isolated codes is disabled.
 - [ ] `.atlasti` `content` file format sometimes uses negative `sOffset` and/or `eOffset`. Negative offsets are currently interpreted as segment endpoints. The meaning of negative offsets is unclear, but the endpoint interpretation seems to only ignore/retain newlines.
+
+## TODO
+
+- Bugs: the first three entries are fixed, so tick them off. The `x` button on the quote menu was removed; Escape or clicking empty graph space closes the menu.
